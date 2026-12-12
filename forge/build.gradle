@@ -1,0 +1,235 @@
+plugins {
+    id 'multiloader-common'
+    id 'net.neoforged.moddev.legacyforge'
+}
+
+// ---- Source sets: upstream's own layout under forge/src (plan section 5) ----
+// main (src/main/java, resources, generated), api (src/api/java), data (src/data/java), test (src/test/java).
+sourceSets {
+    api
+    data
+    main {
+        resources.srcDir('src/main/generated')
+    }
+}
+
+repositories {
+    // Seam Kit 0.1.0+1.20.1: the three release jars, file names unchanged (libs/SHA256SUMS).
+    flatDir { dirs rootProject.file('libs') }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'blamejared Maven'
+                url = 'https://maven.blamejared.com'
+            }
+        }
+        filter { includeGroup('mezz.jei') }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = 'https://api.modrinth.com/maven'
+            }
+        }
+        filter { includeGroup('maven.modrinth') }
+    }
+}
+
+legacyForge {
+    version = "${minecraft_version}-${forge_version}"
+
+    parchment {
+        minecraftVersion = parchment_minecraft
+        mappingsVersion = parchment_version
+    }
+
+    // SRG-named access transformer (Forge 47 applies it against SRG names at runtime).
+    accessTransformers.from(file('src/main/resources/META-INF/accesstransformer.cfg'))
+
+    addModdingDependenciesTo(sourceSets.api)
+    addModdingDependenciesTo(sourceSets.data)
+    addModdingDependenciesTo(sourceSets.test)
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.api
+        }
+    }
+}
+
+// Run configurations: client, server, data, gameTestServer. -Dbibliocraft.* properties given to Gradle
+// (tools/run-gradle.mjs passes them through) are forwarded to the game JVM of every run.
+def forwardedProperties = System.properties.findAll { k, v -> k.toString().startsWith('bibliocraft.') }
+def configureRun = { run ->
+    forwardedProperties.each { k, v -> run.systemProperty(k.toString(), v.toString()) }
+}
+
+legacyForge {
+    runs {
+        client {
+            client()
+            gameDirectory = file('run/client')
+            configureRun(delegate)
+        }
+        server {
+            server()
+            gameDirectory = file('run/server')
+            configureRun(delegate)
+        }
+        data {
+            data()
+            gameDirectory = file('run/data')
+            sourceSet = sourceSets.data
+            programArguments.addAll '--mod', mod_id, '--all',
+                    '--output', file('src/main/generated').absolutePath,
+                    '--existing', file('src/main/resources').absolutePath,
+                    '--existing-mod', 'buzzier_bees'
+            configureRun(delegate)
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = file('run/gametest')
+            sourceSet = sourceSets.test
+            systemProperty 'forge.enabledGameTestNamespaces', mod_id
+            configureRun(delegate)
+        }
+    }
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.data
+            sourceSet sourceSets.test
+        }
+    }
+}
+
+// The three Seam Kit jars resolve through the flat directory. Only the Forge jar is on the game classpath; the
+// common and Fabric jars are resolved (checksummed by tools/infra/check-libs.mjs) and kept off every classpath.
+configurations {
+    seamkitCommon {
+        canBeConsumed = false
+        canBeResolved = true
+    }
+    seamkitFabric {
+        canBeConsumed = false
+        canBeResolved = true
+    }
+}
+
+def modDataImplementation = obfuscation.createRemappingConfiguration(configurations.dataImplementation)
+def modTestImplementation = obfuscation.createRemappingConfiguration(configurations.testImplementation)
+def modDataRuntime = obfuscation.createRemappingConfiguration(configurations.dataRuntimeOnly)
+
+configurations {
+    dataImplementation.extendsFrom implementation
+    dataCompileOnly.extendsFrom compileOnly
+}
+
+dependencies {
+    implementation sourceSets.api.output
+    dataImplementation sourceSets.main.output
+    dataImplementation sourceSets.api.output
+    testImplementation sourceSets.main.output
+    testImplementation sourceSets.api.output
+
+    // Seam Kit: mapped to Mojang names for dev, embedded in the jar by jarJar with the range [0.1,0.2).
+    modImplementation "io.github.livingtable-ctrl:seamkit-forge:${seamkit_version}"
+    jarJar("io.github.livingtable-ctrl:seamkit-forge") {
+        version {
+            strictly seamkit_version_range
+            prefer seamkit_version
+        }
+    }
+    seamkitCommon "io.github.livingtable-ctrl:seamkit-common:${seamkit_version}"
+    seamkitFabric "io.github.livingtable-ctrl:seamkit-fabric:${seamkit_version}"
+    add(modDataImplementation.name, "io.github.livingtable-ctrl:seamkit-forge:${seamkit_version}")
+    add(modTestImplementation.name, "io.github.livingtable-ctrl:seamkit-forge:${seamkit_version}")
+
+    // JEI 15.75.0.244: API at compile time only, the full mod in dev runs.
+    modCompileOnly "mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}"
+    modCompileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
+    modRuntimeOnly "mezz.jei:jei-${minecraft_version}-forge:${jei_version}"
+
+    // Buzzier Bees and Blueprint: dev runs and the datagen classpath.
+    modRuntimeOnly("maven.modrinth:buzzier-bees:${buzzier_bees_version}")
+    modRuntimeOnly("maven.modrinth:blueprint:${blueprint_version}")
+    add(modDataRuntime.name, "maven.modrinth:buzzier-bees:${buzzier_bees_version}")
+    add(modDataRuntime.name, "maven.modrinth:blueprint:${blueprint_version}")
+
+    compileOnly "org.jetbrains:annotations:23.0.0"
+    compileOnly "com.google.code.findbugs:jsr305:${jsr305_version}"
+}
+
+jar {
+    from sourceSets.api.output
+    finalizedBy('reobfJar')
+}
+
+// ---- Modpack hook (T19 owns forge/modpack.gradle). Off unless -Pbibliocraft.modpack is given. ----
+if (providers.gradleProperty('bibliocraft.modpack').isPresent()) {
+    logger.lifecycle('modpack hook: on')
+    apply from: file('modpack.gradle')
+} else {
+    logger.lifecycle('modpack hook: off')
+}
+
+// ---- Toolchain report: what Gradle really resolved, for tools/infra/check-toolchain.mjs ----
+// Writes build/reports/toolchain.json: the resolved module of every resolvable configuration, the Java toolchain, the
+// task names and the run configuration names. The checker reads this file, never the build scripts.
+tasks.register('toolchainReport') {
+    group = 'verification'
+    description = 'Writes build/reports/toolchain.json from the resolved dependencies and the task list.'
+    dependsOn 'createMinecraftArtifacts'
+    def reportFile = layout.buildDirectory.file('reports/toolchain.json')
+    def javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(java_version as int) }
+    def runNames = legacyForge.runs.names
+    def project_ = project
+    doLast {
+        def configs = [:]
+        project_.configurations.matching { it.canBeResolved }.each { c ->
+            try {
+                configs[c.name] = c.resolvedConfiguration.lenientConfiguration.artifacts.collect {
+                    [id: it.moduleVersion.id.toString(), file: it.file.name]
+                }.unique()
+            } catch (Exception e) {
+                configs[c.name] = [[error: e.class.simpleName + ': ' + e.message.readLines().first()]]
+            }
+        }
+        def classpaths = [:]
+        project_.sourceSets.each { ss ->
+            classpaths[ss.name + '.compile'] = ss.compileClasspath.files.collect { it.name }
+            classpaths[ss.name + '.runtime'] = ss.runtimeClasspath.files.collect { it.name }
+        }
+        def runClasspaths = [:]
+        legacyForge.runs.each { run ->
+            def ss = run.sourceSet.get()
+            runClasspaths[run.name] = [sourceSet: ss.name, classpath: ss.runtimeClasspath.files.collect { it.name }]
+        }
+        def meta = javaLauncher.get().metadata
+        def report = [
+                java      : [version: meta.languageVersion.asInt(), full: meta.jvmVersion],
+                configs   : configs,
+                classpaths: classpaths,
+                runClasspaths: runClasspaths,
+                tasks     : project_.tasks.names.sort(),
+                runs      : runNames.sort(),
+                properties: [minecraft_version: minecraft_version, forge_version: forge_version]
+        ]
+        def f = reportFile.get().asFile
+        f.parentFile.mkdirs()
+        f.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(report))
+    }
+}
+
+// Reproducible archives (G8 compares jar bytes with and without the modpack property).
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+// While the tree is half ported the whole compile fails by design; porting tasks count only their own files
+// (tools/owned-errors.mjs), so javac reports every error and goes on to the flow phase.
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ['-Xmaxerrs', '10000', '-XDshould-stop.ifError=FLOW']
+}

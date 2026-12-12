@@ -1,0 +1,21 @@
+pluginManagement {
+    plugins {
+        id 'net.neoforged.moddev.legacyforge' version "${moddevgradle_version}"
+    }
+    repositories {
+        gradlePluginPortal()
+        maven {
+            name = 'Forge'
+            url = 'https://maven.minecraftforge.net/'
+        }
+        maven {
+            name = 'NeoForge'
+            url = 'https://maven.neoforged.net/releases'
+        }
+    }
+}
+
+rootProject.name = 'bibliocraft-legacy'
+// common stays an empty template project until the Fabric phase (plan section 3, FYI 1 / Q8); all Java lives in forge.
+include("common")
+include("forge")

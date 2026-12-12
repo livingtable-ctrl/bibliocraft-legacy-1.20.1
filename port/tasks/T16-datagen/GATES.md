@@ -1,0 +1,50 @@
+# Gates: T16 Datagen port, re-run and data diff against 1.21.1
+
+OWNS: forge/src/data/**, forge/src/main/generated/**, forge/src/main/java/com/github/minecraftschurlimods/bibliocraft/apiimpl/BibliocraftDatagenHelperImpl.java, forge/src/main/java/com/github/minecraftschurlimods/bibliocraft/util/DatagenUtil.java, port/tasks/T16-datagen/**, port/timelog/T16.md, port/notes/T16/**
+
+Scope: Port the 10 datagen providers to Forge 47 (`FinishedRecipe` recipe output, the tag targets from tag-map.json: a `forge:` or vanilla tag, or a port-shipped `c:` tag with 1.21.1's contents (Q10), `forge:conditions`/`forge:mod_loaded`, Forge intersection ingredient or its 1.20.1 equivalent, `seamkit:copy_components` in the clipboard and sword-pedestal loot tables, no `minecraft:dyeable` tag, `ItemTags.MUSIC_DISCS` for the disc rack), run `runData`, commit the output and prove it is the 1.21.1 data in 1.20.1 shape. Stage B, wave 5. Needs: T8-T15 (the main source compiles). Model Sonnet / medium (R1), tier judgment, 2.25 pd, claims: gradle. Run from the port repository root: `node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-check.mjs" --cwd . port/tasks/T16-datagen/GATES.md`; a Gradle gate runs only while the claim file names this chat (R8). Gate text is the coordinator's (R18).
+
+- [ ] G0: this ledger states outcomes that can fail
+  CHECK: node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-lint.mjs" port/tasks/T16-datagen/GATES.md
+  EXPECT: LINT OK
+  EVIDENCE: pending
+
+- [ ] G1: the files this task owns compile against Forge 47.4 + Seam Kit 0.1 with Java 17: javac reports 0 errors in them (errors elsewhere are other tasks' and are not counted)
+  CHECK: node tools/run-gradle.mjs --task T16 --allow-fail :forge:compileJava && node tools/owned-errors.mjs --task T16 --owns-from port/tasks/T16-datagen/GATES.md
+  EXPECT: OWNED ERRORS 0
+  EVIDENCE: pending
+
+- [ ] G2: no 1.21-only API is left in the owned files (the residue list is every pattern row of port/API-DELTA.md that has a 1.20.1 replacement)
+  CHECK: node tools/port-helper/lint/residue.mjs --owns-from port/tasks/T16-datagen/GATES.md
+  EXPECT: RESIDUE OK
+  EVIDENCE: pending
+
+- [ ] G3: runData completes and rewrites forge/src/main/generated
+  CHECK: node tools/run-gradle.mjs --task T16 :forge:runData
+  EXPECT: BUILD SUCCESSFUL
+  EVIDENCE: pending
+
+- [ ] G4: the generated data is the 1.21.1 data in 1.20.1 shape: blockstates and models identical to 52b2346, loot tables, recipes, advancements and tags equal after only the declared rewrites (plural folders, tag-map.json, result `item`, advancement item predicates, `forge:` keys, `seamkit:copy_components`), and the file count per category equals upstream's minus the declared drops
+  CHECK: node tools/port-helper/compare/generated.mjs --compare forge/src/main/generated
+  EXPECT: GENERATED MATCH
+  EVIDENCE: pending
+
+- [ ] G5: no 1.21 shape is left in the generated data (singular folders, `neoforge:` keys, `minecraft:copy_components`, and any `c:` tag that is not on tag-map.json's port-shipped list: mapped ones must have been rewritten and unmapped ones are refused; Q10)
+  CHECK: node tools/port-helper/resources/resources.mjs --check forge/src/main/generated --tag-map tools/port-helper/compare/tag-map.json
+  EXPECT: RESOURCES CLEAN
+  EVIDENCE: pending
+
+- [ ] G6: planted fault: generated.mjs fails on a temp copy of the output where one blockstate variant model and one recipe ingredient were changed
+  CHECK: node tools/port-helper/compare/generated.mjs --plant forge/src/main/generated
+  EXPECT: PLANTED CAUGHT 2/2
+  EVIDENCE: pending
+
+- [ ] G7: port/timelog/T16.md logs every work session of this task by rule id, minutes, sites and who did the edit
+  CHECK: node tools/port-helper/timelog/timelog.mjs check --task T16
+  EXPECT: TIMELOG OK T16
+  EVIDENCE: pending
+
+- [ ] G8: an Opus advisor reviewed this task's final diff and gate output: port/notes/T16/review.md names the reviewed commit (still HEAD for the owned paths), quotes the verdict, and every finding has a fix commit or an accepted ruling
+  CHECK: node tools/infra/check-review.mjs --task T16 --owns-from port/tasks/T16-datagen/GATES.md
+  EXPECT: REVIEW OK T16
+  EVIDENCE: pending

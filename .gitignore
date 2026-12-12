@@ -26,3 +26,12 @@ run-data
 repo
 /src/main/generated/.cache/
 /src/generated/resources/.cache/
+/build/
+/.gradle/
+/forge/run/
+/forge/build/
+/common/build/
+/buildSrc/build/
+/buildSrc/.gradle/
+.unlazy/
+**/.unlazy/

@@ -1,0 +1,45 @@
+# Gates: T6 Behaviour-diff tools, test fixtures and test checkers against the 1.21.1 original
+
+OWNS: tools/port-helper/compare/**, tools/gametest/**, port/tasks/T6-compare-tools/**, port/timelog/T6.md, port/notes/T6/**
+
+Scope: Tools that read the 1.21.1 original from git (52b2346) and the port tree, written before any porting so no porting task writes its own judge: `nbt-keys.mjs` (NBT keys per class), `codecs.mjs` (codec definitions, payload ids and directions; an `API-DIFF <row id>` mark must name the API-DELTA or api-differences row it covers), `interactions.mjs` (useItemOn/useWithoutItem branch tables), `ids.mjs` (registry ids, config keys, payload ids), `sprites.mjs` (GUI sprites moved to standalone textures, same bytes), `generated.mjs` (datagen output vs upstream generated data, with `tag-map.json` for `c:` -> `forge:` and the listed format rewrites), `upstream-fixes.mjs` (every upstream commit after 52b2346 classified, the six named SHAs required, existing test files unchanged, T22), and under `tools/gametest/`: `extract-fixtures.mjs` (block ids, block states, recipe ids, loot drops, NBT key sets, codec JSON, the 1.21.1 `c:` tag item sets from the NeoForge 21.1.238 and Minecraft 1.21.1 data, and the 1.20.1 item sets of each mapped tag from the Forge 47.4.x universal jar's `data/forge/tags` and the Minecraft 1.20.1 jar's `data/minecraft/tags` in the Gradle cache, resolved through nested tags), `check-gametests.mjs` (counts, coverage against the frozen port/tests/COVERAGE.md, planted-fault runs) and `check-modpack-log.mjs`. Port-shipped tags (where Forge 47 has no equivalent) use the `c:` namespace with 1.21.1's contents (Q10). Routing: any tag-map entry whose 1.20.1 item set is not exactly the 1.21.1 item set changes which items a recipe accepts, so it goes to `advisor` and then to the coordinator before it is written (R1, R7). Stage B, wave 1. Needs: T1; T5 for the TIMELOG gate; Q10 answered (port-shipped tags use the `c:` namespace with 1.21.1's contents); download approved by the owner 2026-12-12 ("Yes, all three"): the NeoForge 21.1.238 and Minecraft 1.21.1 server jars, tag data only, fetched by this task when it runs. Model Sonnet / medium (R1), tier judgment, 1.25 pd, claims: none (Node only). Run from the port repository root: `node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-check.mjs" --cwd . port/tasks/T6-compare-tools/GATES.md`; a Gradle gate runs only while the claim file names this chat (R8). Gate text is the coordinator's (R18).
+
+- [ ] G0: this ledger states outcomes that can fail
+  CHECK: node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-lint.mjs" port/tasks/T6-compare-tools/GATES.md
+  EXPECT: LINT OK
+  EVIDENCE: pending
+
+- [ ] G1: no false alarms: on the unported tree (the upstream files just moved) nbt-keys, codecs, ids and sprites all pass
+  CHECK: node tools/port-helper/compare/selftest.mjs --unported
+  EXPECT: UNPORTED TREE OK 4 tools
+  EVIDENCE: pending
+
+- [ ] G2: planted faults: a renamed NBT key, a changed codec field name without API-DIFF, an API-DIFF mark naming no row, a missing interaction row, a renamed registry id, a changed sprite byte, a changed blockstate variant, an unmapped `c:` tag, an unclassified upstream commit, a missing named upstream SHA and an edited existing test file are each caught on temp copies
+  CHECK: node tools/port-helper/compare/selftest.mjs --control
+  EXPECT: CONTROL OK 11/11
+  EVIDENCE: pending
+
+- [ ] G3: tag-map.json maps every distinct `c:` tag in the upstream generated data and every `Tags.Items/Blocks/Fluids` constant in the upstream code (so `c:experience` too) to a 1.20.1 tag; the counts measured from git 52b2346 at check time must still be stage A's 36 tags and 21 constants; each entry is either mapped to a `forge:` or vanilla tag or put on the port-shipped `c:` list; every entry records whether its 1.20.1 item set (from the Forge 47.4.x and Minecraft 1.20.1 tag data) equals the 1.21.1 fixture, and each entry that does not names its advisor and coordinator ruling
+  CHECK: node tools/port-helper/compare/generated.mjs --check-map --expect-generated-tags 36 --expect-code-constants 21
+  EXPECT: /TAG MAP COMPLETE (\d+)\/\1, \d+ exact, \d+ ruled/
+  EVIDENCE: pending
+
+- [ ] G4: the fixtures are the 1.21.1 original's: re-extracting them from git 52b2346 and the two 1.21.1 data jars (sha256 recorded in the fixture header) reproduces tools/gametest/fixtures byte for byte
+  CHECK: node tools/gametest/extract-fixtures.mjs --check
+  EXPECT: FIXTURES MATCH 52b2346
+  EVIDENCE: pending
+
+- [ ] G5: planted faults: check-gametests fails on canned GameTest logs with one failed test, with fewer tests run than declared, with a COVERAGE.md name missing, and with the planted-fault run passing; check-modpack-log fails on a canned log with a `bibliocraft` ERROR line and one with a tag warning naming `bibliocraft`
+  CHECK: node tools/gametest/check-gametests.mjs --control && node tools/gametest/check-modpack-log.mjs --control
+  EXPECT: /CONTROL OK check-gametests 4\/4[\s\S]*CONTROL OK check-modpack-log 2\/2/
+  EVIDENCE: pending
+
+- [ ] G6: port/timelog/T6.md logs every work session of this task by rule id, minutes, sites and who did the edit
+  CHECK: node tools/port-helper/timelog/timelog.mjs check --task T6
+  EXPECT: TIMELOG OK T6
+  EVIDENCE: pending
+
+- [ ] G7: an Opus advisor reviewed this task's final diff and gate output: port/notes/T6/review.md names the reviewed commit (still HEAD for the owned paths), quotes the verdict, and every finding has a fix commit or an accepted ruling
+  CHECK: node tools/infra/check-review.mjs --task T6 --owns-from port/tasks/T6-compare-tools/GATES.md
+  EXPECT: REVIEW OK T6
+  EVIDENCE: pending

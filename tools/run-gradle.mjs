@@ -1,0 +1,223 @@
+// Every Gradle run of this repository goes through this script (plan section 6, R8, R10).
+//   node tools/run-gradle.mjs --task T<n> [--chat <text>] [--peak-mb N] [--clear-modpack-env] <gradle args...>
+//   node tools/run-gradle.mjs --control            planted-fault control for the claim and RAM refusals
+//   node tools/run-gradle.mjs --control-release    planted-fault control for the release-build helpers
+// It refuses to start unless coordination/gradle-claim.md names this chat and free RAM allows the job, runs the
+// build under a watchdog that kills only its own process tree below the floor, writes the full output to
+// build/logs/<task>-<gradle task name>.log and reports the peak.
+// Environment: SEAM_CLAIMS_DIR (claim folder, default ../../../coordination), SEAM_FREE_MB (test override of free RAM),
+// SEAM_GRADLE_CMD (test override of the Gradle command).
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(here, '..');
+const MODPACK_ENV = 'ORG_GRADLE_PROJECT_bibliocraft.modpack';
+const FLOOR_MB = 2048;
+const HEADROOM_MB = 2560; // 2.5 GB, RAM rule R10
+const DEFAULT_ESTIMATE_MB = 4096;
+
+function claimsDir(env = process.env) {
+  return env.SEAM_CLAIMS_DIR ? path.resolve(env.SEAM_CLAIMS_DIR) : path.resolve(repoRoot, '../../../coordination');
+}
+
+export function freeMb(env = process.env) {
+  if (env.SEAM_FREE_MB) return Number(env.SEAM_FREE_MB);
+  if (process.platform === 'win32') {
+    const r = spawnSync('powershell', ['-NoProfile', '-Command',
+      "(Get-Counter '\\Memory\\Available MBytes').CounterSamples[0].CookedValue"], { encoding: 'utf8' });
+    const v = Number((r.stdout || '').trim().replace(',', '.'));
+    if (Number.isFinite(v) && v > 0) return Math.round(v);
+  }
+  return Math.round(os.freemem() / 1048576);
+}
+
+// Returns {ok, reason}. The claim file's single current line names the holder after "GRADLE: HELD by".
+export function checkClaim(chat, dir) {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(dir, 'gradle-claim.md'), 'utf8');
+  } catch (e) {
+    return { ok: false, reason: `claim file unreadable: ${e.code || e.message}` };
+  }
+  const line = text.split(/\r?\n/).find((l) => /^\*\*GRADLE:/.test(l));
+  if (!line) return { ok: false, reason: 'claim file has no "**GRADLE:" line' };
+  const held = /^\*\*GRADLE: HELD by ([^(]*?)\s*\(([^)]*)\)/.exec(line);
+  if (!held) return { ok: false, reason: `claim line is not a grant: ${line.slice(0, 80)}` };
+  if (held[1].trim() === chat || held[2].trim() === chat) return { ok: true, reason: 'claim names this chat' };
+  return { ok: false, reason: `claim names another chat: ${held[1].trim()}` };
+}
+
+export function checkRam(estimateMb, env = process.env) {
+  const free = freeMb(env);
+  const need = estimateMb + HEADROOM_MB;
+  return free >= need
+    ? { ok: true, reason: `free ${free} MB >= ${need} MB` }
+    : { ok: false, reason: `free RAM ${free} MB < needed ${need} MB (estimate ${estimateMb} + 2560)` };
+}
+
+export function gradleTaskName(args) {
+  const first = args.find((a) => !a.startsWith('-'));
+  if (!first) return 'default';
+  return first.split(':').filter(Boolean).pop() || 'default';
+}
+
+export function childEnv(base, clearModpackEnv) {
+  const env = { ...base };
+  if (clearModpackEnv) delete env[MODPACK_ENV];
+  return env;
+}
+
+function treeRssMb(rootPid) {
+  if (process.platform !== 'win32') return 0;
+  const r = spawnSync('powershell', ['-NoProfile', '-Command',
+    'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId),$($_.ParentProcessId),$($_.WorkingSetSize)" }'],
+  { encoding: 'utf8' });
+  const rows = (r.stdout || '').trim().split(/\r?\n/).map((l) => l.split(',').map(Number)).filter((a) => a.length === 3);
+  const kids = new Map();
+  for (const [pid, ppid, ws] of rows) {
+    if (!kids.has(ppid)) kids.set(ppid, []);
+    kids.get(ppid).push([pid, ws]);
+  }
+  let total = 0;
+  const seen = new Set([rootPid]);
+  const stack = [rootPid];
+  while (stack.length) {
+    const p = stack.pop();
+    for (const [pid, ws] of kids.get(p) || []) {
+      if (!seen.has(pid)) { seen.add(pid); total += ws; stack.push(pid); }
+    }
+  }
+  return Math.round(total / 1048576);
+}
+
+function killTree(pid) {
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F']);
+  else try { process.kill(-pid, 'SIGKILL'); } catch { /* gone */ }
+}
+
+async function run(opts) {
+  const { task, chat, peakMb, clearModpackEnv, gradleArgs, env } = opts;
+  const claim = checkClaim(chat, claimsDir(env));
+  if (!claim.ok) { console.error(`REFUSED: ${claim.reason}`); return 3; }
+  const ram = checkRam(peakMb, env);
+  if (!ram.ok) { console.error(`REFUSED: ${ram.reason}`); return 4; }
+  const logDir = path.join(repoRoot, 'build', 'logs');
+  fs.mkdirSync(logDir, { recursive: true });
+  const logFile = path.join(logDir, `${task}-${gradleTaskName(gradleArgs)}.log`);
+  const log = fs.createWriteStream(logFile);
+  const cmd = env.SEAM_GRADLE_CMD || (process.platform === 'win32' ? path.join(repoRoot, 'gradlew.bat') : path.join(repoRoot, 'gradlew'));
+  const quote = (a) => (/[\s"&|<>^]/.test(a) ? '"' + a.replace(/"/g, '\\"') + '"' : a);
+  const winArgs = ['/d', '/s', '/c', '"' + [cmd, ...gradleArgs].map((a, i) => (i === 0 ? '"' + a + '"' : quote(a))).join(' ') + '"'];
+  const child = process.platform === 'win32'
+    ? spawn('cmd.exe', winArgs, { cwd: repoRoot, env: childEnv(env, clearModpackEnv), windowsVerbatimArguments: true })
+    : spawn(cmd, gradleArgs, { cwd: repoRoot, env: childEnv(env, clearModpackEnv), detached: true });
+  let peak = 0;
+  let killed = false;
+  const watch = setInterval(() => {
+    peak = Math.max(peak, treeRssMb(child.pid));
+    if (freeMb(env) < FLOOR_MB) {
+      killed = true;
+      console.error(`WATCHDOG: free RAM below ${FLOOR_MB} MB, killing own process tree ${child.pid}`);
+      killTree(child.pid);
+    }
+  }, 5000);
+  child.stdout.on('data', (d) => { process.stdout.write(d); log.write(d); });
+  child.stderr.on('data', (d) => { process.stderr.write(d); log.write(d); });
+  const code = await new Promise((resolve) => child.on('close', resolve));
+  clearInterval(watch);
+  peak = Math.max(peak, 0);
+  log.end();
+  console.log(`run-gradle: exit ${code}${killed ? ' (killed by watchdog)' : ''}, peak process-tree RSS ${peak} MB, log ${path.relative(repoRoot, logFile)}`);
+  return killed ? 5 : code;
+}
+
+function parse(argv) {
+  const o = { task: null, chat: null, peakMb: DEFAULT_ESTIMATE_MB, clearModpackEnv: false, gradleArgs: [], mode: 'run' };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--task') o.task = argv[++i];
+    else if (a === '--chat') o.chat = argv[++i];
+    else if (a === '--peak-mb') o.peakMb = Number(argv[++i]);
+    else if (a === '--clear-modpack-env') o.clearModpackEnv = true;
+    else if (a === '--control') o.mode = 'control';
+    else if (a === '--control-release') o.mode = 'control-release';
+    else o.gradleArgs.push(a);
+  }
+  return o;
+}
+
+// ---- planted-fault controls ----
+function mkTemp(prefix) { return fs.mkdtempSync(path.join(os.tmpdir(), prefix)); }
+function writeClaim(dir, line) { fs.writeFileSync(path.join(dir, 'gradle-claim.md'), `# claim\n\n${line}\n`); }
+const HELD = (name, id) => `**GRADLE: HELD by ${name} (${id}) from 2026-01-01 00:00, granted by Coordinator X**: test`;
+
+function controlClaimRam() {
+  const dir = mkTemp('rg-claim-');
+  let pass = 0;
+  const results = [];
+  const rec = (name, ok) => { results.push(`${ok ? 'ok  ' : 'FAIL'} ${name}`); if (ok) pass++; };
+  try {
+    writeClaim(dir, HELD('Other Chat', 'local_other'));
+    rec('refuses when the claim names another chat', !checkClaim('Bibliocraft T1', dir).ok);
+    writeClaim(dir, HELD('Bibliocraft T1', 'local_me'));
+    const lowRam = checkRam(4096, { SEAM_FREE_MB: '3000' });
+    rec('refuses when free RAM is below the threshold', !lowRam.ok);
+    rec('refuses when the claim file is unreadable', !checkClaim('Bibliocraft T1', path.join(dir, 'missing')).ok);
+    const own = checkClaim('Bibliocraft T1', dir);
+    const ram = checkRam(4096, { SEAM_FREE_MB: '20000' });
+    rec('starts when its own chat holds the claim and RAM is enough', own.ok && ram.ok);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  for (const r of results) console.log(r);
+  console.log(pass === 4 ? 'CONTROL OK run-gradle 4/4' : `CONTROL FAILED run-gradle ${pass}/4`);
+  return pass === 4 ? 0 : 1;
+}
+
+async function controlRelease() {
+  const dir = mkTemp('rg-rel-');
+  const stub = path.join(dir, process.platform === 'win32' ? 'stub-gradle.cmd' : 'stub-gradle.sh');
+  const claims = path.join(dir, 'claims');
+  fs.mkdirSync(claims);
+  writeClaim(claims, HELD('Bibliocraft T1', 'local_me'));
+  if (process.platform === 'win32') fs.writeFileSync(stub, '@echo off\r\necho STUB-ENV[%ORG_GRADLE_PROJECT_bibliocraft.modpack%]\r\n');
+  else { fs.writeFileSync(stub, '#!/bin/sh\necho "STUB-ENV[$(printenv ORG_GRADLE_PROJECT_bibliocraft.modpack)]"\n'); fs.chmodSync(stub, 0o755); }
+  const results = [];
+  let pass = 0;
+  const rec = (name, ok) => { results.push(`${ok ? 'ok  ' : 'FAIL'} ${name}`); if (ok) pass++; };
+  const runStub = (extra) => {
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--task', 'TCTL', '--chat', 'Bibliocraft T1', ...extra, ':forge:build'], {
+      encoding: 'utf8',
+      env: { ...process.env, [MODPACK_ENV]: 'true', SEAM_CLAIMS_DIR: claims, SEAM_GRADLE_CMD: stub, SEAM_FREE_MB: '30000' },
+    });
+    return r.stdout + r.stderr;
+  };
+  const logPath = path.join(repoRoot, 'build', 'logs', 'TCTL-build.log');
+  try {
+    const without = runStub([]);
+    rec('the variable reaches the stub without --clear-modpack-env', without.includes('STUB-ENV[true]'));
+    const withFlag = runStub(['--clear-modpack-env']);
+    rec('the variable does not reach the stub with --clear-modpack-env', withFlag.includes('STUB-ENV[]') && !withFlag.includes('STUB-ENV[true]'));
+    rec('the log file appears at build/logs/<task>-<gradle task>.log', fs.existsSync(logPath) && fs.readFileSync(logPath, 'utf8').includes('STUB-ENV'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(logPath, { force: true });
+  }
+  for (const r of results) console.log(r);
+  console.log(pass === 3 ? 'CONTROL OK run-gradle release 3/3' : `CONTROL FAILED run-gradle release ${pass}/3`);
+  return pass === 3 ? 0 : 1;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const o = parse(process.argv.slice(2));
+  let code;
+  if (o.mode === 'control') code = controlClaimRam();
+  else if (o.mode === 'control-release') code = await controlRelease();
+  else {
+    if (!o.task) { console.error('usage: node tools/run-gradle.mjs --task T<n> [--chat <name>] <gradle args>'); process.exit(2); }
+    code = await run({ ...o, chat: o.chat || `Bibliocraft ${o.task}`, env: process.env });
+  }
+  process.exit(code);
+}

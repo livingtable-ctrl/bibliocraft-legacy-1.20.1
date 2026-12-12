@@ -1,0 +1,35 @@
+# Gates: T5 Port helper: per-rule time log
+
+OWNS: tools/port-helper/timelog/**, port/TIMELOG.md, port/tasks/T5-timelog/**, port/timelog/T5.md, port/notes/T5/**
+
+Scope: One file per task, `port/timelog/T<n>.md`: one line per work session with date, rule id (the codemod report's K1-K9, V1-V12, L1-L8, X1, or OTHER with a note), minutes, sites, and who did the edit (helper / javac-led / hand). `timelog.mjs` checks a task's file, aggregates all of them into `port/TIMELOG.md`, and reports minutes per rule for the codemod decision (T21). Stage B, wave 1. Needs: T1. Model Sonnet / medium (R1), tier mechanical, 0.15 pd, claims: none (Node only). Run from the port repository root: `node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-check.mjs" --cwd . port/tasks/T5-timelog/GATES.md`; a Gradle gate runs only while the claim file names this chat (R8). Gate text is the coordinator's (R18).
+
+- [ ] G0: this ledger states outcomes that can fail
+  CHECK: node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-lint.mjs" port/tasks/T5-timelog/GATES.md
+  EXPECT: LINT OK
+  EVIDENCE: pending
+
+- [ ] G1: the accepted rule ids are exactly the rule catalogue of reports/Codemod for 1.21 to 1.20.1 changes.md (read from the report at check time) plus OTHER
+  CHECK: node tools/port-helper/timelog/timelog.mjs rules --from "../../../reports/Codemod for 1.21 to 1.20.1 changes.md"
+  EXPECT: RULES MATCH REPORT
+  EVIDENCE: pending
+
+- [ ] G2: planted faults: an unknown rule id, a line without minutes, and a line for a task that does not exist are each refused
+  CHECK: node tools/port-helper/timelog/timelog.mjs --control
+  EXPECT: CONTROL OK 3/3
+  EVIDENCE: pending
+
+- [ ] G3: aggregation is deterministic: port/TIMELOG.md equals what `aggregate` builds from port/timelog/*.md
+  CHECK: node tools/port-helper/timelog/timelog.mjs aggregate --check
+  EXPECT: AGGREGATE OK
+  EVIDENCE: pending
+
+- [ ] G4: port/timelog/T5.md logs every work session of this task by rule id, minutes, sites and who did the edit
+  CHECK: node tools/port-helper/timelog/timelog.mjs check --task T5
+  EXPECT: TIMELOG OK T5
+  EVIDENCE: pending
+
+- [ ] G5: an Opus advisor reviewed this task's final diff and gate output: port/notes/T5/review.md names the reviewed commit (still HEAD for the owned paths), quotes the verdict, and every finding has a fix commit or an accepted ruling
+  CHECK: node tools/infra/check-review.mjs --task T5 --owns-from port/tasks/T5-timelog/GATES.md
+  EXPECT: REVIEW OK T5
+  EVIDENCE: pending

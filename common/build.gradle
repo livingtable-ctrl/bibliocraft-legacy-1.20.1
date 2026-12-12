@@ -1,0 +1,4 @@
+plugins {
+    id 'multiloader-common'
+}
+// Intentionally empty until the Fabric phase (Q8): all Java is in :forge at upstream's paths.

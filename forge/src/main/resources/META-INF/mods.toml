@@ -1,0 +1,36 @@
+modLoader = "javafml"
+loaderVersion = "${forge_loader_version_range}"
+license = "MIT"
+issueTrackerURL = "https://github.com/livingtable-ctrl/bibliocraft-legacy-1.20.1/issues"
+
+[[mods]]
+modId = "${mod_id}"
+version = "${version}"
+displayName = "Bibliocraft Legacy"
+displayURL = "https://github.com/livingtable-ctrl/bibliocraft-legacy-1.20.1"
+logoFile = "logo.png"
+credits = "Nuchaz (original BiblioCraft author), MinecraftschurliMods (Bibliocraft Legacy, the 1.21.1 mod this port is based on), XFactHD (help with models), the NeoForge Discord team and community (overall help)"
+authors = "IchHabeHunger54, Minecraftschurli (upstream Bibliocraft Legacy); unofficial 1.20.1 port by livingtable-ctrl"
+description = '''Unofficial 1.20.1 port. Bibliocraft Legacy is a port of the original BiblioCraft Minecraft mod by Nuchaz. It adds various pieces of decorative and functional furniture into the game. This build is an unofficial Forge 1.20.1 port of the MIT-licensed Bibliocraft Legacy 1.6.6 for Minecraft 1.21.1; it is not made or supported by the upstream authors.'''
+displayTest = "MATCH_VERSION"
+
+[[dependencies.${mod_id}]]
+modId = "forge"
+mandatory = true
+versionRange = "${forge_version_range}"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "minecraft"
+mandatory = true
+versionRange = "${minecraft_version_range}"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "seamkit"
+mandatory = true
+versionRange = "${seamkit_version_range}"
+ordering = "AFTER"
+side = "BOTH"
