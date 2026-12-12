@@ -47,7 +47,10 @@ export function sha256File(p) {
   return execFileSync('node', ['-e', `const c=require('crypto'),f=require('fs');process.stdout.write(c.createHash('sha256').update(f.readFileSync(process.argv[1])).digest('hex'))`, p], { encoding: 'utf8' });
 }
 
+// On a GitHub runner the environment names the runner (user `runner`), not the owner, so no needle is taken from it: the owner's name is never
+// stored on GitHub, and the local scan before each commit and push is the guard (ruling R13-a).
 export function needles(env = process.env) {
+  if (env.GITHUB_ACTIONS === 'true') return [];
   const user = (env.USERNAME || env.USER || os.userInfo().username || '').toLowerCase();
   const list = [];
   if (user.length >= 3) list.push(user);

@@ -1,7 +1,7 @@
 // The advisor-review gate (the last gate of every ledger: G22 in T1, G12 in T18) (R1): an Opus advisor reviewed the task's final diff and gate output.
 // port/notes/<Tn>/review.md is a CLOSED format: everything that is not one of these line types is refused, naming the line. First the text is normalised
 // (NFKC; every Unicode format character \p{Cf} (a BOM too) and default-ignorable code point deleted, except bidirectional controls, which are kept so a
-// Reviewer or Info line holding one is refused as non-ASCII; U+2028, U+2029, U+0085, VT and FF become
+// Reviewer or Info line holding one is refused as non-ASCII; U+2028, U+2029, U+0085, VT, FF and U+001C to U+001E become
 // line breaks; lines split on CRLF, CR, LF; trailing spaces trimmed).
 //   Reviewed commit: <7-40 hex>                      first non-blank line
 //   Reviewer: <text>                                 optional; printable ASCII only, and no F<n>, "finding <n>" or level word (any case)
@@ -12,7 +12,8 @@
 //     - F<n> (<Critical|High|Medium|Low>) [found <sha>]: <text> | FIXED <sha>
 //     - F<n> (<Critical|High|Medium|Low>) [found <sha>]: <text> | ACCEPTED ruling: <who, what>      (one physical line each)
 //     No findings.                                   (once only, and only when there is no finding line; blank lines are allowed)
-// Verdict rules: NOT CLEAN and LOW-ONLY refuse `No findings.`; LOW-ONLY refuses a Critical, High or Medium finding; every finding of a note,
+// Verdict rules: the final note is CLEAN or LOW-ONLY (NOT CLEAN is refused: fixes of Critical, High or Medium findings need a fresh review, R17);
+// LOW-ONLY refuses `No findings.`; LOW-ONLY refuses a Critical, High or Medium finding; every finding of a note,
 // whatever its verdict, must be FIXED or ACCEPTED (a CLEAN note with an open finding is refused). <sha> after `found` is the commit of the
 // review round that raised it; a FIXED commit must be a port commit newer than it, in HEAD's history, not upstream history, touching the
 // owned paths. Informational notes carry no F number: they are Info: lines.
@@ -53,10 +54,10 @@ export function normaliseNote(note) {
   let t = note;
   t = t.normalize('NFKC'); // cond:norm-nfkc
   t = t.replace(/(?![\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069])[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, ''); // cond:norm-ignorable
-  t = t.replace(/[\u2028\u2029\u0085\u000b\u000c]/g, '\n'); // cond:norm-breaks
+  t = t.replace(/[\u2028\u2029\u0085\u000b\u000c\u001c-\u001e]/g, '\n'); // cond:norm-breaks
   return t.split(/\r\n|[\r\n]/).map((l) => l.trimEnd());
 }
-const INFO_BAD = [/(?<!\w)F\d+\b/i, /\bfinding\s*\d+/i, /\b(Critical|High|Medium|Low)\b/i];
+const INFO_BAD = [/(?<![A-Za-z0-9])F[^A-Za-z0-9]{0,3}\d/i, /\bfindings?(?![A-Za-z])[^A-Za-z0-9]{0,3}(?:no\b[^A-Za-z0-9]{0,3})?\d/i, /\b(Critical|High|Medium|Low)\b/i];
 
 export function validate({ cwd, task, owns, ledgerDir, note, upstream: upstreamSha = UPSTREAM_BASE }) {
   const p = [];
@@ -93,6 +94,7 @@ export function validate({ cwd, task, owns, ledgerDir, note, upstream: upstreamS
   const realFindings = findings.filter((l) => HEAD_RE.test(l));
   if (!after.length) p.push('neither findings nor `No findings.` after `Findings:`'); // cond:neither
   if ((realFindings.length && noneLines.length) || noneLines.length > 1) p.push('`No findings.` stands beside finding lines or is repeated'); // cond:nofind-with-findings
+  if (verdict === 'NOT CLEAN') p.push('Verdict NOT CLEAN: the final note must be CLEAN, or LOW-ONLY with every finding FIXED or ACCEPTED (R17: fixes of Critical, High or Medium findings need a fresh review first)'); // cond:verdict-final
   if (noneLines.length && (verdict === 'NOT CLEAN' || verdict === 'LOW-ONLY')) p.push(`Verdict ${verdict} but the note says \`No findings.\``); // cond:verdict-findings
   if (verdict === 'LOW-ONLY' && findings.some((l) => /^- F\d+ \((Critical|High|Medium)\)/.test(l))) p.push('Verdict LOW-ONLY but a Critical, High or Medium finding is listed'); // cond:verdict-lowonly
   const upstream = sha1(cwd, upstreamSha);
@@ -143,7 +145,8 @@ if (argv.includes('--control')) {
     const good = hdr + line(r1, `FIXED ${r2}`);
     const full = `Reviewed commit: ${r2}\nReviewer: Opus advisor\nVerdict: CLEAN\nInfo: the diff matches the plan\n\nFindings:\n` + line(r1, 'ACCEPTED ruling: coordinator, wording stays');
     const notClean = `Reviewed commit: ${r2}\nVerdict: NOT CLEAN\nInfo: one round-1 issue was found\nFindings:\n` + line(r1, `FIXED ${r2}`, 'Medium');
-    const preGood = [good, full, notClean, hdr + 'No findings.\n', '\uFEFF' + good, good.replace(/\n/g, '\r\n'), good.replace(/\n/g, '\r'), good.replace('Findings:', '\uFF26indings:').replace('Verdict: CLEAN', 'Verdict: \uFF23LEAN')].every((n) => msgs(n).length === 0);
+    const lowOnly = `Reviewed commit: ${r2}\nVerdict: LOW-ONLY\nInfo: one wording point\nFindings:\n` + line(r1, `FIXED ${r2}`, 'Low');
+    const preGood = [good, full, lowOnly, hdr + 'No findings.\n', '\uFEFF' + good, good.replace(/\n/g, '\r\n'), good.replace(/\n/g, '\r'), good.replace('Findings:', '\uFF26indings:').replace('Verdict: CLEAN', 'Verdict: \uFF23LEAN')].every((n) => msgs(n).length === 0);
     // header: the first line, the verdict, the closed list of header lines
     const noVerdict = has(`Reviewed commit: ${r2}\nFindings:\nNo findings.\n`, 'no `Verdict')
       && has(`Reviewed commit: ${r2}\nVerdict: \"matches the plan\"\nFindings:\nNo findings.\n`, 'unexpected line above')
@@ -152,9 +155,10 @@ if (argv.includes('--control')) {
       && has(`Reviewed commit: ${side}\n${V}Findings:\nNo findings.\n`, 'is not an ancestor of HEAD')
       && has(`Reviewed commit: ${r2}\n${V}No findings.\n`, 'no `Findings:` line')
       && has(`Reviewed commit: ${r2}\n${V}- F1 (Low) [found ${r1}]: x | FIXED ${r2}\nFindings:\nNo findings.\n`, 'unexpected line above')
-      // the twenty shapes above Findings: (a real High finding hidden above, `No findings.` below), a note with a trailing section, a second Findings:
+      // the shapes above Findings: (a real High finding hidden above, `No findings.` below), a note with a trailing section, a second Findings:
       && [`Note: F2 (High) [found ${r1}]: x | FIXED ${r2}`, '1. **Medium** an open problem', '(F2) High an open problem', '\u2013 F2 (High) an open problem', '\u200b- F2 (High) an open problem', '\uFF26\uFF12 (High) an open problem',
-        '<!-- - F2 (High) an open problem -->', '~~F2~~ (High) an open problem', '\r- F2 (High) an open problem', 'Info: F2 (High) an open problem', 'Info: finding 2 is open', 'Info: a Medium issue', 'Info: an OPEN HIGH issue', 'Info: f2 is open', 'Info: a Med\u2060ium issue', 'Info: a \uFF2Dedium issue', 'Info: a Me\u034Fdium issue', 'Info: a Medi\u0332um issue', 'Info: a M\u0435dium issue', 'Info: F\u0662 is open', 'Info: \u202Eeussi hgiH na\u202C'].every((l) => has(`Reviewed commit: ${r2}\n${V}${l}\nFindings:\nNo findings.\n`, 'above `Findings:`') || has(`Reviewed commit: ${r2}\n${V}${l}\nFindings:\nNo findings.\n`, 'Info line'))
+        '<!-- - F2 (High) an open problem -->', '~~F2~~ (High) an open problem', '\r- F2 (High) an open problem', 'Info: F2 (High) an open problem', 'Info: finding 2 is open', 'Info: a Medium issue', 'Info: an OPEN HIGH issue', 'Info: f2 is open', 'Info: a Med\u2060ium issue', 'Info: a \uFF2Dedium issue', 'Info: a Me\u034Fdium issue', 'Info: a Medi\u0332um issue', 'Info: a M\u0435dium issue', 'Info: F\u0662 is open', 'Info: finding #2 is still open', 'Info: F-3 and F 4 remain open', 'Info: finding: 5', 'Info: F_2 is open', 'Info: F(2) is open', 'Info: F/2 and F=3 and F*4', 'Info: finding_2 stays', 'Info: finding(3) stays', 'Info: findings 2 and 3 are still open', 'Info: Finding no. 2 is open', 'Info: \u202Eeussi hgiH na\u202C'].every((l) => has(`Reviewed commit: ${r2}\n${V}${l}\nFindings:\nNo findings.\n`, 'above `Findings:`') || has(`Reviewed commit: ${r2}\n${V}${l}\nFindings:\nNo findings.\n`, 'Info line'))
+      && has(notClean, 'Verdict NOT CLEAN: the final note must be')
       && has(`Reviewed commit: ${r2}\nVerdict: NOT CLEAN\nFindings:\nNo findings.\n`, 'but the note says')
       && has(`Reviewed commit: ${r2}\nVerdict: LOW-ONLY\nFindings:\nNo findings.\n`, 'but the note says')
       && has(`Reviewed commit: ${r2}\nVerdict: LOW-ONLY\nFindings:\n` + line(r1, `FIXED ${r2}`, 'High'), 'LOW-ONLY but a Critical, High or Medium')
@@ -177,6 +181,7 @@ if (argv.includes('--control')) {
       && [`  - F1 (High) [found ${r1}]: x | FIXED ${r2}`, `- **F1** (High) [found ${r1}]: x | FIXED ${r2}`, `F1 (High) [found ${r1}]: x | FIXED ${r2}`, `1. F1 (High) [found ${r1}]: x | FIXED ${r2}`, `| F1 | High | ${r1} | x | FIXED ${r2} |`, `- F1 (High): x | FIXED ${r2}`, `- F1 (Severe) [found ${r1}]: x | FIXED ${r2}`, `## F1 (High) [found ${r1}]: x | FIXED ${r2}`, `> - F1 (High) [found ${r1}]: x | FIXED ${r2}`, `- [ ] F1 (High) [found ${r1}]: x | FIXED ${r2}`, `- Finding 1 (High): x | FIXED ${r2}`].every((l) => has(hdr + l + '\nNo findings.\n', 'malformed finding line'))
       && has(hdr + `- F2 (High) [found ${r1}]: open problem\u0085` + line(r1, `FIXED ${r2}`), 'unfixed finding')
       && has(hdr + `- F2 (High) [found ${r1}]: open problem\u2028` + line(r1, `FIXED ${r2}`), 'unfixed finding')
+      && has(hdr + `- F2 (High) [found ${r1}]: open problem\u001e` + line(r1, `FIXED ${r2}`), 'unfixed finding')
       && has(hdr + line(r1, `FIXED ${r2}`) + 'No findings.\n', 'stands beside')
       && has(`Reviewed commit: ${r2}\n${V}Findings:\n`, 'neither findings nor');
     const r3 = commit('a.txt', '3\n', 'later change to an owned path');
@@ -184,7 +189,7 @@ if (argv.includes('--control')) {
     const stale = has(good, 'no longer HEAD') && r3 !== r2;
     if (!preGood) { console.log('CONTROL FAILED precondition: a good note does not pass'); exitClean(t, 1); }
     exitClean(t, reportControl('check-review', [
-      ['a note outside the closed format is refused: no verdict or commit line, a commit that does not exist or is outside HEAD\'s history, a finding-like or unknown line above Findings: (twenty planted shapes), a verdict that contradicts No findings. or the listed levels, a trailing section', noVerdict],
+      ['a note outside the closed format is refused: no verdict or commit line, a commit that does not exist or is outside HEAD\'s history, a finding-like or unknown line above Findings: (planted shapes), a verdict that contradicts No findings. or the listed levels, a trailing section', noVerdict],
       ['a note naming a commit that is no longer HEAD for the owned paths is refused', stale],
       ['a note with an unfixed finding is refused, also a FIXED commit that is upstream history, outside HEAD\'s history, not newer than the round that found it, or touches none of the owned paths; a malformed finding line and `No findings.` beside a finding are refused (a BOM, CRLF or CR copy of a correct note passes)', unfixed],
     ], 3));

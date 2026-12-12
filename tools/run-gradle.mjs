@@ -5,9 +5,10 @@
 // It refuses to start unless coordination/gradle-claim.md names this chat and free RAM allows the job, runs the
 // build under a watchdog that kills only its own process tree below the floor, writes the full output to
 // build/logs/<task>-<gradle task name>.log and reports the peak.
-// Environment: SEAM_CLAIMS_DIR (claim folder, default ../../../coordination), SEAM_FREE_MB (test override of free RAM),
-// SEAM_GRADLE_CMD (test override of the Gradle command).
+// SEAM_CLAIMS_DIR (claim folder, default ../../../coordination) is a real setting (worktrees). SEAM_FREE_MB (free RAM) and SEAM_GRADLE_CMD (the Gradle
+// command) are test overrides, honoured only when --test-overrides is given (the controls do).
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -73,12 +74,49 @@ export function gradleTaskName(args) {
   return first.split(':').filter(Boolean).pop() || 'default';
 }
 
+// the environment a run sees: the free-RAM and Gradle-command test overrides are dropped unless --test-overrides is given; SEAM_CLAIMS_DIR is a real setting
+export function filterEnv(env, testOverrides) {
+  const out = { ...env };
+  if (!testOverrides) for (const k of Object.keys(out)) if (['SEAM_FREE_MB', 'SEAM_GRADLE_CMD'].includes(k.toUpperCase())) delete out[k];
+  return out;
+}
+// the state of a working tree: git status --porcelain, the sha of the diff and the sha of the bytes of every untracked file
+export function treeSnapshot(dir) {
+  const g = (a) => spawnSync('git', a, { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 }).stdout || '';
+  const untracked = g(['ls-files', '-o', '--exclude-standard', '-z']).split('\0').filter(Boolean).sort();
+  const h = createHash('sha256');
+  for (const u of untracked) { h.update(u + '\0'); try { h.update(fs.readFileSync(path.join(dir, u))); } catch { h.update('?'); } }
+  return g(['status', '--porcelain']) + '\0' + createHash('sha256').update(g(['diff'])).digest('hex') + '\0' + h.digest('hex');
+}
+function treeSnapshotControl() {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'rg-tree-'));
+  try {
+    const git = (...a) => spawnSync('git', ['-c', 'user.name=c', '-c', 'user.email=c@c', '-c', 'core.autocrlf=false', ...a], { cwd: d, encoding: 'utf8' });
+    git('init', '-q');
+    fs.writeFileSync(path.join(d, 'README.md'), 'readme\n');
+    git('add', 'README.md');
+    git('commit', '-q', '-m', 'x');
+    fs.writeFileSync(path.join(d, 'old.txt'), 'old\n'); // an untracked file that already exists
+    const base = treeSnapshot(d);
+    const same = treeSnapshot(d) === base;
+    fs.writeFileSync(path.join(d, 'new.txt'), 'x');
+    const newFile = treeSnapshot(d) !== base;
+    fs.rmSync(path.join(d, 'new.txt'));
+    fs.writeFileSync(path.join(d, 'old.txt'), 'changed\n');
+    const oldFile = treeSnapshot(d) !== base;
+    fs.writeFileSync(path.join(d, 'old.txt'), 'old\n');
+    fs.appendFileSync(path.join(d, 'README.md'), 'planted\n');
+    const readme = treeSnapshot(d) !== base;
+    return same && newFile && oldFile && readme;
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+}
 export const COMPILE_ERRORS_ENV = 'BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED';
 export function childEnv(base, clearModpackEnv, compileErrorsExpected = false) {
   const env = { ...base };
-  delete env[COMPILE_ERRORS_ENV]; // only --allow-fail sets it, never the caller's environment
+  // only --allow-fail sets it, never the caller's environment; Windows environment names are case-insensitive, so every spelling goes
+  for (const k of Object.keys(env)) if (k.toUpperCase() === COMPILE_ERRORS_ENV.toUpperCase()) delete env[k];
   if (compileErrorsExpected) env[COMPILE_ERRORS_ENV] = '1';
-  if (clearModpackEnv) delete env[MODPACK_ENV];
+  if (clearModpackEnv) for (const k of Object.keys(env)) if (k.toUpperCase() === MODPACK_ENV.toUpperCase()) delete env[k];
   return env;
 }
 
@@ -163,6 +201,7 @@ function parse(argv) {
     else if (a === '--allow-fail') o.allowFail = true;
     else if (a === '--claim') o.claim = argv[++i];
     else if (a === '--clear-modpack-env') o.clearModpackEnv = true;
+    else if (a === '--test-overrides') o.testOverrides = true;
     else if (a === '--control') o.mode = 'control';
     else if (a === '--control-release') o.mode = 'control-release';
     else o.gradleArgs.push(a);
@@ -182,8 +221,8 @@ function stubGradle(dir) {
   else { fs.writeFileSync(stub, '#!/bin/sh\necho STUB-RAN\n'); fs.chmodSync(stub, 0o755); }
   return stub;
 }
-function cliRun(stub, claims, freeMb, extra = []) {
-  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--task', 'TCTL', '--chat', 'Bibliocraft T1', ...extra, ':forge:build'], {
+function cliRun(stub, claims, freeMb, extra = [], chat = 'Bibliocraft T1', overrides = true) {
+  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--task', 'TCTL', '--chat', chat, ...(overrides ? ['--test-overrides'] : []), ...extra, ':forge:build'], {
     encoding: 'utf8',
     env: { ...process.env, SEAM_CLAIMS_DIR: claims, SEAM_GRADLE_CMD: stub, SEAM_FREE_MB: String(freeMb) },
   });
@@ -202,7 +241,22 @@ function controlClaimRam() {
   try {
     writeClaim(claims, HELD('Other Chat', 'local_other'));
     const other = cliRun(stub, claims, 30000);
-    rec('refuses (exit 3, Gradle never started) when the claim names another chat', other.status === 3 && !other.text.includes('STUB-RAN'));
+    const all = { SEAM_CLAIMS_DIR: 'c', SEAM_FREE_MB: '1', SEAM_GRADLE_CMD: 'x', KEEP: 'y' };
+    const dropped = Object.keys(filterEnv(all, false)).sort().join(',');
+    // the call site: a copy of this script in a temp tree whose default gradlew is a stub, run WITHOUT --test-overrides, must start the default stub and never the SEAM_GRADLE_CMD one
+    const tree = path.join(dir, 'tree');
+    fs.mkdirSync(path.join(tree, 'tools'), { recursive: true });
+    fs.copyFileSync(fileURLToPath(import.meta.url), path.join(tree, 'tools', 'run-gradle.mjs'));
+    const defaultStub = path.join(tree, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
+    if (process.platform === 'win32') fs.writeFileSync(defaultStub, '@echo off\r\necho DEFAULT-STUB-RAN\r\n');
+    else { fs.writeFileSync(defaultStub, '#!/bin/sh\necho DEFAULT-STUB-RAN\n'); fs.chmodSync(defaultStub, 0o755); }
+    writeClaim(claims, HELD('Bibliocraft T1', 'local_me'));
+    const site = spawnSync(process.execPath, [path.join(tree, 'tools', 'run-gradle.mjs'), '--task', 'TCTL', '--chat', 'Bibliocraft T1', ':forge:build'], { encoding: 'utf8', env: { ...process.env, SEAM_CLAIMS_DIR: claims, SEAM_GRADLE_CMD: stub, SEAM_FREE_MB: '30000' } });
+    const siteOut = (site.stdout || '') + (site.stderr || '');
+    const siteOk = siteOut.includes('DEFAULT-STUB-RAN') && !/(^|\n)STUB-RAN/.test(siteOut);
+    writeClaim(claims, HELD('Other Chat', 'local_other'));
+    const envFilterOk = siteOk && dropped === 'KEEP,SEAM_CLAIMS_DIR' && Object.keys(filterEnv(all, true)).length === 4;
+    rec('refuses (exit 3, Gradle never started) when the claim names another chat, and the free-RAM and Gradle-command test overrides are dropped without --test-overrides while the claims folder setting stays', other.status === 3 && !other.text.includes('STUB-RAN') && envFilterOk);
     writeClaim(claims, HELD('Bibliocraft T1', 'local_me'));
     const low = cliRun(stub, claims, Math.round(DEFAULT_ESTIMATE_MB * 1.5) + 2560 - 1); // passes the old x1 rule, refused by R10 x1.5
     rec('refuses (exit 4, Gradle never started) when free RAM is below the threshold', low.status === 4 && !low.text.includes('STUB-RAN'));
@@ -222,24 +276,32 @@ async function controlRelease() {
   const claims = path.join(dir, 'claims');
   fs.mkdirSync(claims);
   writeClaim(claims, HELD('Bibliocraft T1', 'local_me'));
-  if (process.platform === 'win32') fs.writeFileSync(stub, '@echo off\r\necho STUB-ENV[%ORG_GRADLE_PROJECT_bibliocraft.modpack%] CE[%BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED%]\r\n');
-  else { fs.writeFileSync(stub, '#!/bin/sh\necho "STUB-ENV[$(printenv ORG_GRADLE_PROJECT_bibliocraft.modpack)] CE[$(printenv BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED)]"\n'); fs.chmodSync(stub, 0o755); }
+  if (process.platform === 'win32') fs.writeFileSync(stub, '@echo off\r\necho STUB-ENV[%ORG_GRADLE_PROJECT_bibliocraft.modpack%] CE[%BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED%] KEEP[%BIBLIOCRAFT_KEEP_ME%]\r\n');
+  else { fs.writeFileSync(stub, '#!/bin/sh\necho "STUB-ENV[$(printenv ORG_GRADLE_PROJECT_bibliocraft.modpack)] CE[$(printenv BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED)] KEEP[$(printenv BIBLIOCRAFT_KEEP_ME)]"\n'); fs.chmodSync(stub, 0o755); }
+  // on Windows the caller's variable names are written in lower case (environment names are case-insensitive there; Java's getenv ignores the case too)
+  const caseOf = (n) => (process.platform === 'win32' ? n.toLowerCase() : n);
   const results = [];
   let pass = 0;
   const rec = (name, ok) => { results.push(`${ok ? 'ok  ' : 'FAIL'} ${name}`); if (ok) pass++; };
   const runStub = (extra) => {
-    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--task', 'TCTL', '--chat', 'Bibliocraft T1', ...extra, ':forge:build'], {
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--task', 'TCTL', '--chat', 'Bibliocraft T1', '--test-overrides', ...extra, ':forge:build'], {
       encoding: 'utf8',
-      env: { ...process.env, [MODPACK_ENV]: 'true', [COMPILE_ERRORS_ENV]: '1', SEAM_CLAIMS_DIR: claims, SEAM_GRADLE_CMD: stub, SEAM_FREE_MB: '30000' },
+      env: { ...process.env, [caseOf(MODPACK_ENV)]: 'true', [caseOf(COMPILE_ERRORS_ENV)]: '1', BIBLIOCRAFT_KEEP_ME: 'yes', SEAM_CLAIMS_DIR: claims, SEAM_GRADLE_CMD: stub, SEAM_FREE_MB: '30000' },
     });
     return r.stdout + r.stderr;
   };
   const logPath = path.join(repoRoot, 'build', 'logs', 'TCTL-build.log');
+  // the working tree of the real repository is only READ here: git status --porcelain, the diff and the bytes of every untracked file
+  const snapshot = () => treeSnapshot(repoRoot);
+  const filesBefore = snapshot();
+  // the detector itself, planted in a temp git repository (no control ever writes a file of the real tree): a new untracked file, a write into an existing untracked file and a write to a tracked file each change the snapshot
+  const plantedChange = treeSnapshotControl();
   try {
     const without = runStub([]);
     rec('the variable reaches the stub without --clear-modpack-env, and a compile-errors variable set by the caller does not (only --allow-fail sets it)', without.includes('STUB-ENV[true]') && without.includes('CE[]') && runStub(['--allow-fail']).includes('CE[1]'));
     const withFlag = runStub(['--clear-modpack-env']);
-    rec('the variable does not reach the stub with --clear-modpack-env', withFlag.includes('STUB-ENV[]') && !withFlag.includes('STUB-ENV[true]'));
+    // --clear-modpack-env removes only that variable (an unrelated one survives) and writes no file outside build/logs (the repo files are unchanged)
+    rec('the variable does not reach the stub with --clear-modpack-env, an unrelated variable does, and the working tree is unchanged (status, diff and the bytes of untracked files; the detector is planted in a temp git repository)', withFlag.includes('STUB-ENV[]') && !withFlag.includes('STUB-ENV[true]') && withFlag.includes('KEEP[yes]') && filesBefore === snapshot() && plantedChange);
     rec('the log file appears at build/logs/<task>-<gradle task>.log', fs.existsSync(logPath) && fs.readFileSync(logPath, 'utf8').includes('STUB-ENV'));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -257,7 +319,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   else if (o.mode === 'control-release') code = await controlRelease();
   else {
     if (!o.task) { console.error('usage: node tools/run-gradle.mjs --task T<n> [--chat <name>] <gradle args>'); process.exit(2); }
-    code = await run({ ...o, chat: o.chat || `Bibliocraft ${o.task}`, env: process.env });
+    // SEAM_FREE_MB and SEAM_GRADLE_CMD are test overrides, honoured only with --test-overrides (the controls pass it); SEAM_CLAIMS_DIR is a real setting
+    const env = filterEnv(process.env, !!o.testOverrides);
+    code = await run({ ...o, chat: o.chat || `Bibliocraft ${o.task}`, env });
   }
   process.exit(code);
 }

@@ -57,6 +57,8 @@ export function untrusted(log) {
   const total = sums.reduce((a, b) => a + b, 0);
   const parsed = owned + foreign;
   if (sums.length && total !== parsed) return `javac reports ${total} errors (${sums.join(' + ')}) but ${parsed} were parsed`;
+  if (!sums.length && /^> Task :(?:forge:)?compileJava FAILED\s*$/m.test(log)) return 'compileJava FAILED but the log has no javac error summary (a dependency, toolchain or compiler failure before any source was compiled)';
+  if (/An exception has occurred in the compiler/.test(log)) return 'javac crashed (An exception has occurred in the compiler)';
   if (!sums.length && parsed > 0) return `${parsed} errors were parsed but the log has no javac summary line`;
   return null;
 }
@@ -108,12 +110,16 @@ if (argv.includes('--control')) {
       cli(log.replace('2 errors', '5 errors')),
       cli(log.replace('2 errors', '100 errors\nonly showing the first 100 errors, of 300 total; use -Xmaxerrs if you would like to see more')),
       cli(log, '--max', 'abc'),
+      cli('> Task :forge:compileJava FAILED\nExecution failed for task \':forge:compileJava\'.\n> Could not resolve all files for configuration \':forge:compileClasspath\'.'),
+      cli('> Task :forge:compileJava FAILED\nAn exception has occurred in the compiler (17.0.1). Please file a bug\njava.lang.NullPointerException'),
+      cli('> Task :forge:compileJava\nAn exception has occurred in the compiler (17.0.1). Please file a bug'),
+      cli('> Task :forge:compileJava\nBUILD SUCCESSFUL', '--max', 'abc'),
     ];
-    const expectedStatus = [3, 3, 3, 3, 3, 2];
+    const expectedStatus = [3, 3, 3, 3, 3, 2, 3, 3, 3, 2];
     results = [
       ['the planted owned error is reported (exit 1, 1 owned), and in a two-task log (compileApiJava 1 error + compileJava 2 errors) the owned errors of both tasks are counted against the sum of their summaries', run.status === 1 && run.text.includes('OWNED ERRORS 1 (foreign errors ignored: 1)') && two.status === 1 && two.text.includes('OWNED ERRORS 2 (foreign errors ignored: 1)')],
       ['the planted foreign error is ignored', run.text.includes('forge/src/main/java/com/example/mine/Owned.java') && !run.text.includes('Foreign.java')],
-      ['a log it cannot trust is refused: compile skipped, an empty log, an error line javac counts but the parser cannot read, a summary that disagrees, a truncated list (exit 3 each), and a non-numeric --max (exit 2)', untrustedCases.every((c, i) => c.status === expectedStatus[i] && !c.text.includes('OWNED ERRORS 0'))],
+      ['a log it cannot trust is refused: compile skipped, an empty log, an error line javac counts but the parser cannot read, a summary that disagrees, a truncated list, a compileJava that FAILED with no javac summary (dependency or toolchain failure), a javac crash (exit 3 each), and a non-numeric --max (exit 2)', untrustedCases.every((c, i) => c.status === expectedStatus[i] && !c.text.includes('OWNED ERRORS 0'))],
     ];
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   let pass = 0;
@@ -127,6 +133,8 @@ if (argv.includes('--control')) {
   const owns = arg('--owns') ? arg('--owns').split(',').map((x) => x.trim()) : arg('--owns-from') ? ownsFromLedger(fs.readFileSync(arg('--owns-from'), 'utf8')) : null;
   if (!logFile || (!owns && !baseline)) { console.error('usage: node tools/owned-errors.mjs (--log <file> | --task T<n>) (--owns "<globs>" | --owns-from <GATES.md> | --baseline <file>)'); process.exit(2); }
   if (!fs.existsSync(logFile)) { console.log(`OWNED ERRORS UNKNOWN: log not found: ${path.relative(root, logFile)}`); process.exit(3); }
+  const maxArg = arg('--max');
+  if (maxArg !== null && !/^\d+$/.test(maxArg)) { console.error('--max must be a whole number'); process.exit(2); }
   const log = fs.readFileSync(logFile, 'utf8');
   if (!compileRan(log)) { console.log('OWNED ERRORS UNKNOWN: the log does not show :forge:compileJava executing (compile skipped, up to date, or failed before javac)'); process.exit(3); }
   const why = untrusted(log);
@@ -142,7 +150,5 @@ if (argv.includes('--control')) {
   const { owned, foreign, files } = count(log, owns);
   for (const [f, n] of files) console.log(`${n}\t${f}`);
   console.log(`OWNED ERRORS ${owned} (foreign errors ignored: ${foreign})`);
-  const max = arg('--max');
-  if (max !== null && !/^\d+$/.test(max)) { console.error('--max must be a whole number'); process.exit(2); }
-  process.exit(owned > Number(max || 0) ? 1 : 0);
+  process.exit(owned > Number(maxArg || 0) ? 1 : 0);
 }

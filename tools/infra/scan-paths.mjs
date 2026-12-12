@@ -54,7 +54,7 @@ if (argv.includes('--control')) {
     };
     const cases = [];
     fs.writeFileSync(path.join(t, 'clean.txt'), 'nothing to see here\n');
-    cases.push(['a clean file passes', scanFiles(t, ['clean.txt'], ns).length === 0]);
+    cases.push(['a clean file passes; on a GitHub runner (GITHUB_ACTIONS=true) the environment gives no needle, elsewhere it does', scanFiles(t, ['clean.txt'], ns).length === 0 && needles({ GITHUB_ACTIONS: 'true', USERNAME: 'someone' }).length === 0 && needles({ USERNAME: 'someone' }).length > 0]);
     for (const [name, content] of Object.entries(forms)) {
       fs.writeFileSync(path.join(t, 'planted.txt'), content);
       let ok = scanFiles(t, ['planted.txt'], ns).length === 1;
@@ -93,6 +93,7 @@ export function scanBlobs(pairs, ns) {
 const indexPairs = () => git(['ls-files', '-s', '-z']).split('\0').filter(Boolean).map((r) => { const m = /^\d+ ([0-9a-f]{40}) \d\t(.*)$/.exec(r); return [m[2], m[1]]; });
 
 const ns = needles();
+if (!ns.length) console.log('PATH SCAN NOTE this run has no owner needles (a GitHub runner does not know the owner name, ruling R13-a): the local scan before each commit and push is the guard');
 let problems = [];
 if (argv.includes('--history')) {
   const out = git(['log', '--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x01', `${UPSTREAM_BASE}..HEAD`]);

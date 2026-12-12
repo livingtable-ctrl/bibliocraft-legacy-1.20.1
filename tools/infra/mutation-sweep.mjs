@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 
 const TIMEOUT = Number(process.env.SWEEP_TIMEOUT_MS) || 120000;
 const lastLine = (r) => ((r.stdout || '').trim() ? r.stdout : (r.stderr || '')).trim().split(/\r?\n/).filter(Boolean).pop() || '(no output)';
-const runControl = (file) => spawnSync(process.execPath, [file, '--control'], { encoding: 'utf8', timeout: TIMEOUT });
+// SWEEP_ORIGIN_DIR names the folder the checker really lives in, for a control that reads a file of the real repository (the copy has none)
+const runControl = (file, origin) => spawnSync(process.execPath, [file, '--control'], { encoding: 'utf8', timeout: TIMEOUT, env: { ...process.env, SWEEP_ORIGIN_DIR: origin } });
 
 // returns { ok, lines } and never throws
 export function sweep(target, expect) {
@@ -27,7 +28,7 @@ export function sweep(target, expect) {
     const conds = src.map((l, i) => [i, /\/\/ cond:([\w-]+)\s*$/.exec(l)?.[1]]).filter(([, n]) => n);
     if (conds.length === 0) { out('MUTATION SWEEP FAILED no // cond: markers in ' + path.basename(target)); return { ok: false, lines }; }
     if (expect !== conds.length) { out(`MUTATION SWEEP FAILED found ${conds.length} markers, --expect ${expect}`); return { ok: false, lines }; }
-    const r0 = runControl(base);
+    const r0 = runControl(base, dir);
     const l0 = lastLine(r0);
     if (r0.status !== 0 || !l0.startsWith('CONTROL OK')) { out(`MUTATION SWEEP FAILED unmutated control: ${l0}`); return { ok: false, lines }; }
     out(`unmutated: ${l0}`);
@@ -35,7 +36,7 @@ export function sweep(target, expect) {
     for (const [i, name] of conds) {
       const mutant = path.join(copy, `mutant-${name}-${path.basename(target)}`);
       fs.writeFileSync(mutant, src.filter((_, j) => j !== i).join('\n'));
-      const r = runControl(mutant);
+      const r = runControl(mutant, dir);
       const l = r.error || r.signal ? `(timeout or crash: ${r.error?.code || r.signal})` : lastLine(r);
       const caught = !r.error && !r.signal && r.status !== 0 && l.startsWith('CONTROL FAILED');
       out(`${caught ? 'caught ' : 'MISSED '} without cond:${name} -> ${l}`);
