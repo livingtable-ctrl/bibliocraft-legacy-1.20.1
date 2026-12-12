@@ -31,27 +31,26 @@ export function validate({ cwd, task, owns, ledgerDir, note, upstream: upstreamS
   const p = [];
   const commit = /^Reviewed commit:\s*([0-9a-f]{7,40})\b/m.exec(note);
   const verdict = /^Verdict:\s*"([^"]{8,})"/m.exec(note);
-  if (!verdict) p.push('no `Verdict: "<quoted verdict>"` line');
+  if (!verdict) p.push('no `Verdict: "<quoted verdict>"` line'); // cond:verdict
   if (!commit) { p.push('no `Reviewed commit: <sha>` line'); return p; }
   const full = gOk(cwd, ['rev-parse', '--verify', `${commit[1]}^{commit}`]);
   if (!full) { p.push(`reviewed commit ${commit[1]} does not exist`); return p; }
   if (gOk(cwd, ['merge-base', '--is-ancestor', full, 'HEAD']) === null) p.push(`reviewed commit ${commit[1]} is not an ancestor of HEAD`);
   const later = g(cwd, ['log', '--format=%h', `${full}..HEAD`, '--', ...pathspec(owns, task, ledgerDir)]);
-  if (later) p.push(`reviewed commit is no longer HEAD for the owned paths: later commit(s) ${later.split(/\s+/).join(' ')} touch them`);
+  if (later) p.push(`reviewed commit is no longer HEAD for the owned paths: later commit(s) ${later.split(/\s+/).join(' ')} touch them`); // cond:stale
   const findings = note.split(/\r?\n/).filter((l) => /^-\s*F\d+\b/.test(l));
   if (!findings.length && !/^No findings\./m.test(note)) p.push('neither findings nor `No findings.`');
   for (const f of findings) {
     const fixed = /\|\s*FIXED\s+([0-9a-f]{7,40})\b/.exec(f);
     const accepted = /\|\s*ACCEPTED ruling:\s*(\S.{9,})/.exec(f);
-    if (fixed) {
-      const fx = gOk(cwd, ['rev-parse', '--verify', `${fixed[1]}^{commit}`]);
-      const upstream = gOk(cwd, ['rev-parse', '--verify', `${upstreamSha}^{commit}`]);
-      if (!fx) p.push(`${f.slice(0, 40)}: fix commit ${fixed[1]} does not exist`);
-      else if (gOk(cwd, ['merge-base', '--is-ancestor', fx, 'HEAD']) === null) p.push(`${f.slice(0, 40)}: fix commit ${fixed[1]} is not an ancestor of HEAD`);
-      else if (upstream && gOk(cwd, ['merge-base', '--is-ancestor', fx, upstream]) !== null) p.push(`${f.slice(0, 40)}: fix commit ${fixed[1]} is upstream history, not a fix made in the port`);
-      else if (!g(cwd, ['diff-tree', '--root', '--no-commit-id', '--name-only', '-r', fx, '--', ...pathspec(owns, task, ledgerDir)])) p.push(`${f.slice(0, 40)}: fix commit ${fixed[1]} touches none of the owned paths`);
-    }
-    else if (!accepted) p.push(`unfixed finding: ${f.slice(0, 80)}`);
+    const fx = fixed ? gOk(cwd, ['rev-parse', '--verify', `${fixed[1]}^{commit}`]) : null;
+    const upstream = gOk(cwd, ['rev-parse', '--verify', `${upstreamSha}^{commit}`]);
+    const tag = f.slice(0, 40);
+    if (fixed && !fx) p.push(`${tag}: fix commit ${fixed[1]} does not exist`); // cond:fix-exists
+    if (fx && gOk(cwd, ['merge-base', '--is-ancestor', fx, 'HEAD']) === null) p.push(`${tag}: fix commit ${fixed[1]} is not an ancestor of HEAD`); // cond:fix-outside-head
+    if (fx && upstream && gOk(cwd, ['merge-base', '--is-ancestor', fx, upstream]) !== null) p.push(`${tag}: fix commit ${fixed[1]} is upstream history, not a fix made in the port`); // cond:fix-upstream
+    if (fx && !g(cwd, ['diff-tree', '--root', '--no-commit-id', '--name-only', '-r', fx, '--', ...pathspec(owns, task, ledgerDir)])) p.push(`${tag}: fix commit ${fixed[1]} touches none of the owned paths`); // cond:fix-owned-path
+    if (!fixed && !accepted) p.push(`unfixed finding: ${f.slice(0, 80)}`); // cond:unfixed
   }
   return p;
 }
@@ -62,7 +61,7 @@ const arg = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : nu
 if (argv.includes('--control')) {
   const t = tmpDir('review-control');
   try {
-    const run = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: t, encoding: 'utf8' }).trim();
+    const run = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', ...a], { cwd: t, encoding: 'utf8' }).trim();
     run('init', '-q');
     fs.mkdirSync(path.join(t, 'port/notes/T0'), { recursive: true });
     fs.writeFileSync(path.join(t, 'upstream.txt'), 'u\n');
@@ -84,6 +83,7 @@ if (argv.includes('--control')) {
     // a finding counts as fixed only by a commit of the port: not upstream history, not a commit outside HEAD's history, one that touches the owned paths
     const unfixed = validate({ ...base, note: `Reviewed commit: ${work}\nVerdict: "matches the plan, no gate was weakened"\n- F1 (Medium): a real problem\n` }).some((x) => x.includes('unfixed finding'))
       && withFix(up).some((x) => x.includes('upstream history'))
+      && withFix('0123456789abcdef0123456789abcdef01234567').some((x) => x.includes('does not exist'))
       && withFix(side).some((x) => x.includes('not an ancestor of HEAD'))
       && validate({ ...base, owns: ['nothing-here/**'], note: `Reviewed commit: ${work}\nVerdict: "matches the plan, no gate was weakened"\n- F1 (Medium): a real problem | FIXED ${work}\n` }).some((x) => x.includes('touches none of the owned paths'));
     fs.writeFileSync(path.join(t, 'a.txt'), '2\n');

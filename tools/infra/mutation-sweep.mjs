@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const TIMEOUT = Number(process.env.SWEEP_TIMEOUT_MS) || 120000;
-const lastLine = (r) => ((r.stdout || '') + (r.stderr || '')).trim().split(/\r?\n/).filter(Boolean).pop() || '(no output)';
+const lastLine = (r) => ((r.stdout || '').trim() ? r.stdout : (r.stderr || '')).trim().split(/\r?\n/).filter(Boolean).pop() || '(no output)';
 const runControl = (file) => spawnSync(process.execPath, [file, '--control'], { encoding: 'utf8', timeout: TIMEOUT });
 
 // returns { ok, lines } and never throws
