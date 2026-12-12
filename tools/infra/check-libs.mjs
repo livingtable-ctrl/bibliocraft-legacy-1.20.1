@@ -45,7 +45,10 @@ if (process.argv.includes('--control')) {
   } finally { rmDir(t); }
 } else {
   try {
-    const problems = compare(path.join(repoRoot, 'libs'), await releaseDigests());
+    const digests = await releaseDigests();
+    const problems = compare(path.join(repoRoot, 'libs'), digests);
+    const sums = Object.fromEntries(fs.readFileSync(path.join(repoRoot, 'libs', 'SHA256SUMS'), 'utf8').split(/\r?\n/).map((x) => /^([0-9a-f]{64}) \*?(.+)$/.exec(x)).filter(Boolean).map((x) => [x[2], x[1]]));
+    for (const n of NAMES) if (sums[n] !== digests[n]) problems.push(`${n}: libs/SHA256SUMS disagrees with the release digest`);
     if (problems.length) { console.log('LIBS FAILED\n' + problems.join('\n')); process.exit(1); }
     console.log(`LIBS OK ${NAMES.length} jars match the release v0.1.0+1.20.1`);
   } catch (e) { console.log(`LIBS FAILED ${e.message}`); process.exit(1); }

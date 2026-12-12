@@ -23,7 +23,10 @@ const SAMPLE = `// Sample modpack.gradle written by tools/infra/check-modpack-is
 println 'modpack sample applied'
 configurations { modpackSample }
 `;
-const BAD_SAMPLE = `${SAMPLE}dependencies { implementation 'commons-io:commons-io:2.11.0' }\n`;
+// a dependency that is on no classpath of this build today (checked by the control itself)
+const PLANT = 'org.apiguardian:apiguardian-api:1.1.2';
+const BAD_SAMPLE = `${SAMPLE}dependencies { implementation '${PLANT}' }\n`;
+const BAD_SAMPLE_ADDITIONAL = `${SAMPLE}dependencies { additionalRuntimeClasspath '${PLANT}' }\n`;
 
 export function gradlePropertiesFiles(root = repoRoot, env = process.env) {
   const files = ['gradle.properties', 'forge/gradle.properties', 'common/gradle.properties', 'buildSrc/gradle.properties'].map((f) => path.join(root, f));
@@ -57,10 +60,13 @@ export function compare(a, b) {
   if (a.jar !== b.jar) p.push('the built jar differs');
   const rt = (x) => JSON.stringify((x.report.classpaths || {})['main.runtime']);
   if (rt(a) !== rt(b)) p.push('the resolved runtimeClasspath differs');
+  // each run: the source-set classpath, ModDevGradle's legacy classpath, modules-only and additional runtime classpath,
+  // and the run's system properties, JVM and program arguments and environment (every field of the report entry)
   for (const run of RUNS) {
-    const f = (x) => JSON.stringify(((x.report.runClasspaths || {})[run] || {}).classpath);
-    if (!f(a) || f(a) === 'undefined') p.push(`run ${run} has no classpath in the report`);
-    else if (f(a) !== f(b)) p.push(`the ${run} run classpath differs`);
+    const ra = (a.report.runClasspaths || {})[run];
+    const rb = (b.report.runClasspaths || {})[run];
+    if (!ra || !ra.classpath || !ra.classpath.length || !ra.legacyClasspath) { p.push(`run ${run} has no classpath in the report`); continue; }
+    for (const field of Object.keys(ra)) if (JSON.stringify(ra[field]) !== JSON.stringify((rb || {})[field])) p.push(`the ${run} run classpath differs in ${field}`);
   }
   return p;
 }
@@ -95,9 +101,14 @@ if (arg('--log-says-off')) {
     const f1 = part1([planted], {}).length > 0 && part1([path.join(t, 'none.properties')], {}).length === 0;
     // fault 2: an `implementation` dependency in the sample must fail part 2 through the classpath comparison
     const a = withModpackFile(SAMPLE, () => gradle([], 'default build'));
+    if (JSON.stringify(a.report) .includes('apiguardian')) throw new Error(`${PLANT} is already on a classpath; pick another planted dependency`);
     const bad = withModpackFile(BAD_SAMPLE, () => gradle([`-P${PROP}=true`], 'bad sample'));
     const problems = compare(a, bad);
     const f2 = problems.some((x) => x.includes('runtimeClasspath') || x.includes('run classpath')) && !problems.some((x) => x.includes('jar differs'));
+    const bad2 = withModpackFile(BAD_SAMPLE_ADDITIONAL, () => gradle([`-P${PROP}=true`], 'additionalRuntimeClasspath sample'));
+    const p2 = compare(a, bad2);
+    console.log(`${p2.some((x) => x.includes('additionalRuntimeClasspath')) ? 'ok  ' : 'FAIL'} (extra guard, not counted) a dependency added to additionalRuntimeClasspath is caught: ${p2.join('; ') || 'nothing'}`);
+    if (!p2.some((x) => x.includes('additionalRuntimeClasspath'))) throw new Error('additionalRuntimeClasspath leak not caught');
     console.log(`(the planted dependency changed: ${problems.join('; ') || 'nothing'})`);
     cases = [['bibliocraft.modpack=true in gradle.properties fails part 1', f1], ['a modpack.gradle that adds an implementation dependency fails part 2 (classpaths, not the jar)', f2]];
   } catch (e) { console.log(`CONTROL FAILED ${e.message}`); process.exit(1); } finally { rmDir(t); }
@@ -106,10 +117,13 @@ if (arg('--log-says-off')) {
   const p1 = part1(gradlePropertiesFiles());
   if (p1.length) { console.log('MODPACK PART 1 FAILED\n' + p1.join('\n')); process.exit(1); }
   try {
-    const off = gradle([], 'default build');
+    const sampleActive = !fs.existsSync(MODPACK);
+    const off = withModpackFile(sampleActive ? SAMPLE : null, () => gradle([], 'default build'));
+    if (sampleActive && /modpack sample applied/.test(off.out)) { console.log('MODPACK PART 1 FAILED the sample modpack.gradle ran in a default build'); process.exit(1); }
     if (!logSaysOff(off.out)) { console.log('MODPACK PART 1 FAILED a default build did not print `modpack hook: off`'); process.exit(1); }
     console.log('modpack hook: off (default build, nothing stripped or overridden)');
-    const on = withModpackFile(fs.existsSync(MODPACK) ? null : SAMPLE, () => gradle([`-P${PROP}=true`], 'modpack build'));
+    const on = withModpackFile(sampleActive ? SAMPLE : null, () => gradle([`-P${PROP}=true`], 'modpack build'));
+    if (sampleActive && !/modpack sample applied/.test(on.out)) { console.log('MODPACK PART 2 FAILED the sample modpack.gradle was not applied with the property'); process.exit(1); }
     if (!/modpack hook: on/.test(on.out)) { console.log('MODPACK PART 2 FAILED the property did not switch the hook on'); process.exit(1); }
     const problems = compare(off, on);
     if (problems.length) { console.log('MODPACK PART 2 FAILED\n' + problems.join('\n')); process.exit(1); }

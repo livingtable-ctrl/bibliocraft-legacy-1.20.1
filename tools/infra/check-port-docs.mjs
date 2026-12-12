@@ -26,31 +26,21 @@ export function listed(portDir) {
   return out;
 }
 
-// listed ledgers are accepted in their pristine form: the pristine sha is of the file as handed over, so a ledger that
-// has never been run matches both ways; a run ledger matches after normalisation of its pristine form.
-export function check(portDir, pristineNormalised) {
+// Each listed file must hash to its listed sha256 (a ledger after normalising its boxes and EVIDENCE lines only: those two
+// are the only lines running a ledger changes, so no CHECK, EXPECT, INPUTS or text line can be masked). The accepted
+// ledgers are fixed points of the normaliser, which the check asserts, so no second table of shas is needed.
+export function check(portDir) {
   const problems = [];
   const entries = listed(portDir);
   if (entries.length < 23) problems.push(`LEDGER-SHAS.txt lists ${entries.length} files, expected 22 ledgers and tests/COVERAGE.md`);
   for (const [want, rel] of entries) {
     const f = path.join(portDir, rel);
     if (!fs.existsSync(f)) { problems.push(`${rel}: missing`); continue; }
-    const got = sha(fs.readFileSync(f));
-    if (got === want) continue;
-    if (/GATES\.md$/.test(rel) && pristineNormalised && pristineNormalised.get(rel) === sha(normalise(rel, fs.readFileSync(f)))) continue;
-    problems.push(`${rel}: sha256 differs from the accepted copy`);
+    const buf = fs.readFileSync(f);
+    if (sha(normalise(rel, buf)) !== want) problems.push(`${rel}: sha256 differs from the accepted copy`);
   }
   for (const f of ['PLAN.md', 'API-DELTA.md', 'tests/COVERAGE.md']) if (!fs.existsSync(path.join(portDir, f)) || fs.statSync(path.join(portDir, f)).size < 100) problems.push(`${f}: missing or empty`);
   return problems;
-}
-
-// The accepted form of a ledger = the listed sha is of the pristine file; its normalised sha is what a run ledger is
-// compared with. Pristine ledgers are recorded once in port/LEDGER-SHAS.normalised.txt (sha256 of the normalised text).
-export function normalisedTable(portDir) {
-  const f = path.join(portDir, 'LEDGER-SHAS.normalised.txt');
-  const map = new Map();
-  if (fs.existsSync(f)) for (const line of fs.readFileSync(f, 'utf8').split(/\r?\n/)) { const m = /^([0-9a-f]{64})\s+(\S+)$/.exec(line); if (m) map.set(m[2], m[1]); }
-  return map;
 }
 
 const argv = process.argv.slice(2);
@@ -69,20 +59,20 @@ if (argv.includes('--control')) {
     const lines = [['tasks/T1-x/GATES.md', Buffer.from(ledger)], ['tests/COVERAGE.md', Buffer.from(body)]];
     for (let i = 0; i < 21; i++) { fs.mkdirSync(path.join(port, `tasks/T${i + 2}-x`)); fs.writeFileSync(path.join(port, `tasks/T${i + 2}-x/GATES.md`), ledger); lines.push([`tasks/T${i + 2}-x/GATES.md`, Buffer.from(ledger)]); }
     fs.writeFileSync(path.join(port, 'LEDGER-SHAS.txt'), lines.map(([r, b]) => `${sha(b)}  ${r}\n`).join(''));
-    const norm = new Map(lines.filter(([r]) => /GATES/.test(r)).map(([r, b]) => [r, sha(normalise(r, b))]));
-    const pre = check(port, norm).length === 0;
+        const fixedPoints = lines.filter(([r]) => /GATES/.test(r)).every(([r, b]) => normalise(r, b).equals(b));
+    const pre = check(port).length === 0 && fixedPoints;
     // a run ledger (ticked, with evidence) still passes
     fs.writeFileSync(path.join(port, 'tasks/T1-x/GATES.md'), ledger.replace('[ ]', '[x]').replace('pending', 'automatic-evidence=v1; exit=0'));
-    const ran = check(port, norm).length === 0;
+    const ran = check(port).length === 0;
     // one byte changed in a CHECK line is refused
     fs.writeFileSync(path.join(port, 'tasks/T1-x/GATES.md'), ledger.replace('node x', 'node y'));
-    const changed = check(port, norm).some((p) => p.includes('T1-x') && p.includes('differs'));
+    const changed = check(port).some((p) => p.includes('T1-x') && p.includes('differs'));
     if (!pre || !ran) { console.log(`CONTROL FAILED precondition (clean ${pre}, run ledger ${ran})`); process.exit(1); }
     process.exit(reportControl('check-port-docs', [['a ledger copy with one changed byte is refused', changed]], 1));
   } finally { rmDir(t); }
 } else {
   const port = path.join(repoRoot, 'port');
-  const problems = check(port, normalisedTable(port));
+  const problems = check(port);
   if (problems.length) { console.log('PORT DOCS FAILED\n' + problems.join('\n')); process.exit(1); }
   console.log(`PORT DOCS OK ${listed(port).length} files match LEDGER-SHAS.txt (ledgers compared as accepted: boxes and EVIDENCE normalised), PLAN.md, API-DELTA.md present`);
 }

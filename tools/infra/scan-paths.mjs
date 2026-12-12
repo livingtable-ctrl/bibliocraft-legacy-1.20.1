@@ -108,7 +108,6 @@ if (argv.includes('--history')) {
   problems.push(...scanBlobs(indexPairs().filter(([n, s]) => head.get(n) !== s), ns));
 } else {
   problems = scanFiles(repoRoot, trackedFiles(), ns);
-  const head = new Map(git(['ls-files', '-z']).split('\0').filter(Boolean).map((n) => [n, 1]));
   problems.push(...scanBlobs(indexPairs(), ns).map((x) => x + ' (index)'));
   problems = [...new Set(problems)];
 }

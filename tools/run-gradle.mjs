@@ -36,31 +36,39 @@ export function freeMb(env = process.env) {
 }
 
 // Returns {ok, reason}. The claim file's single current line names the holder after "GRADLE: HELD by".
-export function checkClaim(chat, dir) {
+export function checkClaim(chat, dir, file = 'gradle-claim.md', label = 'GRADLE') {
   let text;
   try {
-    text = fs.readFileSync(path.join(dir, 'gradle-claim.md'), 'utf8');
+    text = fs.readFileSync(path.join(dir, file), 'utf8');
   } catch (e) {
     return { ok: false, reason: `claim file unreadable: ${e.code || e.message}` };
   }
-  const line = text.split(/\r?\n/).find((l) => /^\*\*GRADLE:/.test(l));
-  if (!line) return { ok: false, reason: 'claim file has no "**GRADLE:" line' };
-  const held = /^\*\*GRADLE: HELD by ([^(]*?)\s*\(([^)]*)\)/.exec(line);
+  const line = text.split(/\r?\n/).find((l) => l.startsWith(`**${label}:`));
+  if (!line) return { ok: false, reason: `claim file ${file} has no "**${label}:" line` };
+  const held = new RegExp(`^\\*\\*${label}: HELD by ([^(]*?)\\s*\\(([^)]*)\\)`).exec(line);
   if (!held) return { ok: false, reason: `claim line is not a grant: ${line.slice(0, 80)}` };
   if (held[1].trim() === chat || held[2].trim() === chat) return { ok: true, reason: 'claim names this chat' };
   return { ok: false, reason: `claim names another chat: ${held[1].trim()}` };
 }
 
-export function checkRam(estimateMb, env = process.env) {
+// R10: an unmeasured job counts as its estimate x 1.5; --peak-mb says the number is a measured peak.
+export function checkRam(mb, env = process.env, measured = false) {
   const free = freeMb(env);
+  const estimateMb = measured ? mb : Math.round(mb * 1.5);
   const need = estimateMb + HEADROOM_MB;
   return free >= need
     ? { ok: true, reason: `free ${free} MB >= ${need} MB` }
-    : { ok: false, reason: `free RAM ${free} MB < needed ${need} MB (estimate ${estimateMb} + 2560)` };
+    : { ok: false, reason: `free RAM ${free} MB < needed ${need} MB (${measured ? 'measured peak' : 'estimate x 1.5'} ${estimateMb} + 2560)` };
 }
 
+const VALUE_OPTIONS = new Set(['-x', '--exclude-task', '--configuration', '-p', '--project-dir', '-b', '--build-file', '-c', '--settings-file', '-I', '--init-script', '--tests', '--console', '--max-workers', '-g', '--gradle-user-home']);
 export function gradleTaskName(args) {
-  const first = args.find((a) => !a.startsWith('-'));
+  let first = null;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i].startsWith('-')) { if (VALUE_OPTIONS.has(args[i])) i++; continue; }
+    first = args[i];
+    break;
+  }
   if (!first) return 'default';
   return first.split(':').filter(Boolean).pop() || 'default';
 }
@@ -100,21 +108,26 @@ function killTree(pid) {
 }
 
 async function run(opts) {
-  const { task, chat, peakMb, clearModpackEnv, gradleArgs, env } = opts;
+  const { task, chat, peakMb, peakMeasured, clearModpackEnv, gradleArgs, env, allowFail, claim: extraClaim } = opts;
   const claim = checkClaim(chat, claimsDir(env));
   if (!claim.ok) { console.error(`REFUSED: ${claim.reason}`); return 3; }
-  const ram = checkRam(peakMb, env);
+  if (extraClaim === 'dev-client') {
+    const dc = checkClaim(chat, claimsDir(env), 'dev-client-claim.md', 'DEV CLIENT');
+    if (!dc.ok) { console.error(`REFUSED: ${dc.reason}`); return 3; }
+  } else if (extraClaim) { console.error(`REFUSED: unknown --claim ${extraClaim}`); return 2; }
+  const ram = checkRam(peakMb, env, peakMeasured);
   if (!ram.ok) { console.error(`REFUSED: ${ram.reason}`); return 4; }
   const logDir = path.join(repoRoot, 'build', 'logs');
   fs.mkdirSync(logDir, { recursive: true });
   const logFile = path.join(logDir, `${task}-${gradleTaskName(gradleArgs)}.log`);
   const log = fs.createWriteStream(logFile);
   const cmd = env.SEAM_GRADLE_CMD || (process.platform === 'win32' ? path.join(repoRoot, 'gradlew.bat') : path.join(repoRoot, 'gradlew'));
-  const quote = (a) => (/[\s"&|<>^]/.test(a) ? '"' + a.replace(/"/g, '\\"') + '"' : a);
-  const winArgs = ['/d', '/s', '/c', '"' + [cmd, ...gradleArgs].map((a, i) => (i === 0 ? '"' + a + '"' : quote(a))).join(' ') + '"'];
+  const quote = (a) => (/[\s"&|<>^]/.test(a) ? '"' + a.replace(/"/g, '""') + '"' : a);
+  const finalArgs = allowFail && !gradleArgs.some((a) => a.startsWith('-Pbibliocraft.compileErrorsExpected')) ? [...gradleArgs, '-Pbibliocraft.compileErrorsExpected=true'] : gradleArgs;
+  const winArgs = ['/d', '/s', '/c', '"' + [cmd, ...finalArgs].map((a, i) => (i === 0 ? '"' + a + '"' : quote(a))).join(' ') + '"'];
   const child = process.platform === 'win32'
     ? spawn('cmd.exe', winArgs, { cwd: repoRoot, env: childEnv(env, clearModpackEnv), windowsVerbatimArguments: true })
-    : spawn(cmd, gradleArgs, { cwd: repoRoot, env: childEnv(env, clearModpackEnv), detached: true });
+    : spawn(cmd, finalArgs, { cwd: repoRoot, env: childEnv(env, clearModpackEnv), detached: true });
   let peak = 0;
   let killed = false;
   const watch = setInterval(() => {
@@ -132,16 +145,20 @@ async function run(opts) {
   peak = Math.max(peak, 0);
   log.end();
   console.log(`run-gradle: exit ${code}${killed ? ' (killed by watchdog)' : ''}, peak process-tree RSS ${peak} MB, log ${path.relative(repoRoot, logFile)}`);
-  return killed ? 5 : code;
+  if (killed) return 5;
+  if (allowFail && code !== null) return 0; // --allow-fail: a Gradle failure (such as javac errors) is the expected result; refusals and a watchdog kill still fail
+  return code;
 }
 
 function parse(argv) {
-  const o = { task: null, chat: null, peakMb: DEFAULT_ESTIMATE_MB, clearModpackEnv: false, gradleArgs: [], mode: 'run' };
+  const o = { task: null, chat: null, peakMb: DEFAULT_ESTIMATE_MB, peakMeasured: false, clearModpackEnv: false, allowFail: false, claim: null, gradleArgs: [], mode: 'run' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--task') o.task = argv[++i];
     else if (a === '--chat') o.chat = argv[++i];
-    else if (a === '--peak-mb') o.peakMb = Number(argv[++i]);
+    else if (a === '--peak-mb') { o.peakMb = Number(argv[++i]); o.peakMeasured = true; }
+    else if (a === '--allow-fail') o.allowFail = true;
+    else if (a === '--claim') o.claim = argv[++i];
     else if (a === '--clear-modpack-env') o.clearModpackEnv = true;
     else if (a === '--control') o.mode = 'control';
     else if (a === '--control-release') o.mode = 'control-release';
@@ -164,11 +181,11 @@ function controlClaimRam() {
     writeClaim(dir, HELD('Other Chat', 'local_other'));
     rec('refuses when the claim names another chat', !checkClaim('Bibliocraft T1', dir).ok);
     writeClaim(dir, HELD('Bibliocraft T1', 'local_me'));
-    const lowRam = checkRam(4096, { SEAM_FREE_MB: '3000' });
+    const lowRam = checkRam(4096, { SEAM_FREE_MB: '7000' }); // passes the old x1 rule (6656), refused by R10 x1.5 (8704)
     rec('refuses when free RAM is below the threshold', !lowRam.ok);
     rec('refuses when the claim file is unreadable', !checkClaim('Bibliocraft T1', path.join(dir, 'missing')).ok);
     const own = checkClaim('Bibliocraft T1', dir);
-    const ram = checkRam(4096, { SEAM_FREE_MB: '20000' });
+    const ram = checkRam(4096, { SEAM_FREE_MB: '20000' }) ;
     rec('starts when its own chat holds the claim and RAM is enough', own.ok && ram.ok);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   for (const r of results) console.log(r);

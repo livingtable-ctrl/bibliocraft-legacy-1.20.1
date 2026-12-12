@@ -83,6 +83,9 @@ if (process.argv.includes('--control')) {
 } else {
   const replaced = replacedList();
   const { problems, same, total } = compareTree(repoRoot, true, replaced);
+  // the committed tree decides, not uncommitted edits: forge/src must also be clean in the working tree and the index
+  const dirty = git(['status', '--porcelain', '--', 'forge/src']).split(/\r?\n/).filter(Boolean);
+  for (const d of dirty) problems.push(`uncommitted change under forge/src: ${d.trim()}`);
   const bad = problems;
   if (bad.length) { console.log(`MOVE FAILED ${bad.length} problem(s)`); bad.slice(0, 20).forEach((p) => console.log(p)); process.exit(1); }
   console.log(`MOVE OK ${same} identical blobs, ${replaced.size} replaced (listed in port/notes/T1/replaced.md), ${total} upstream files`);

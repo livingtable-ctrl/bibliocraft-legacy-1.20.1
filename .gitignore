@@ -35,3 +35,4 @@ repo
 /buildSrc/.gradle/
 .unlazy/
 **/.unlazy/
+/forge/src/main/generated/.cache/

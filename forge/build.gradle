@@ -182,7 +182,7 @@ tasks.register('toolchainReport') {
     description = 'Writes build/reports/toolchain.json from the resolved dependencies and the task list.'
     dependsOn 'createMinecraftArtifacts'
     def reportFile = layout.buildDirectory.file('reports/toolchain.json')
-    def javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(java_version as int) }
+    def compileJavaTask = tasks.named('compileJava')
     def runNames = legacyForge.runs.names
     def project_ = project
     doLast {
@@ -204,11 +204,22 @@ tasks.register('toolchainReport') {
         def runClasspaths = [:]
         legacyForge.runs.each { run ->
             def ss = run.sourceSet.get()
-            runClasspaths[run.name] = [sourceSet: ss.name, classpath: ss.runtimeClasspath.files.collect { it.name }]
+            def cfg = { String n -> def c = project_.configurations.findByName(n); c ? c.files.collect { it.name } : [] }
+            runClasspaths[run.name] = [
+                    sourceSet                : ss.name,
+                    classpath                : ss.runtimeClasspath.files.collect { it.name },
+                    legacyClasspath          : cfg(run.name + 'LegacyClasspath'),
+                    modulesOnly              : cfg(run.name + 'ModulesOnly'),
+                    additionalRuntimeClasspath: cfg('additionalRuntimeClasspath'),
+                    systemProperties         : run.systemProperties.get().collectEntries { k, v -> [(k): v.toString()] },
+                    programArguments         : run.programArguments.get().collect { it.toString() },
+                    jvmArguments             : run.jvmArguments.get().collect { it.toString() },
+                    environment              : run.environment.get().collectEntries { k, v -> [(k): v.toString()] }
+            ]
         }
-        def meta = javaLauncher.get().metadata
+        def meta = compileJavaTask.get().javaCompiler.get().metadata
         def report = [
-                java      : [version: meta.languageVersion.asInt(), full: meta.jvmVersion],
+                java      : [version: meta.languageVersion.asInt(), full: meta.jvmVersion, declared: project_.java.toolchain.languageVersion.get().asInt()],
                 configs   : configs,
                 classpaths: classpaths,
                 runClasspaths: runClasspaths,
@@ -230,6 +241,14 @@ tasks.withType(AbstractArchiveTask).configureEach {
 
 // While the tree is half ported the whole compile fails by design; porting tasks count only their own files
 // (tools/owned-errors.mjs), so javac reports every error and goes on to the flow phase.
+// tools/run-gradle.mjs --allow-fail sets -Pbibliocraft.compileErrorsExpected: every compile task then reports its javac errors
+// without failing, so compileJava also runs while compileApiJava (T8's files) is still broken, and the log holds the errors of
+// all source sets for tools/owned-errors.mjs. A normal build never sets it.
+def compileErrorsExpected = providers.gradleProperty('bibliocraft.compileErrorsExpected').isPresent()
 tasks.withType(JavaCompile).configureEach {
     options.compilerArgs += ['-Xmaxerrs', '10000', '-XDshould-stop.ifError=FLOW']
+    if (compileErrorsExpected) {
+        options.failOnError = false
+        outputs.upToDateWhen { false } // the errors are only in the log of the run that compiles
+    }
 }

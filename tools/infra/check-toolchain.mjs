@@ -29,7 +29,7 @@ export function validate(r) {
   if (!find(r, ['modRuntimeOnly'], /^maven\.modrinth:buzzier-bees:6\.0\.\d+$/)) p.push('Buzzier Bees 6.0.x not resolved for dev runs');
   if (!find(r, ['modRuntimeOnly'], /^maven\.modrinth:blueprint:7\.1\.\d+$/)) p.push('Blueprint 7.1.x not resolved for dev runs');
   if (!find(r, ['modDataRuntimeOnly'], /^maven\.modrinth:buzzier-bees:6\.0\.\d+$/) || !find(r, ['modDataRuntimeOnly'], /^maven\.modrinth:blueprint:7\.1\.\d+$/)) p.push('Buzzier Bees / Blueprint missing from the datagen classpath');
-  if (!r.java || r.java.version !== 17) p.push(`Java toolchain is ${r.java && r.java.version}, expected 17`);
+  if (!r.java || r.java.version !== 17 || r.java.declared !== 17) p.push(`Java toolchain is ${r.java && r.java.version} (declared ${r.java && r.java.declared}), expected 17`);
   for (const t of ['runClient', 'runServer', 'runData', 'runGameTestServer']) if (!(r.tasks || []).includes(t)) p.push(`task ${t} does not exist`);
   const test = (r.classpaths || {})['test.runtime'];
   if (!test || !test.length) p.push('the test source set has no runtime classpath');
@@ -37,7 +37,7 @@ export function validate(r) {
 }
 
 const canned = () => ({
-  java: { version: 17 },
+  java: { version: 17, declared: 17 },
   tasks: ['runClient', 'runServer', 'runData', 'runGameTestServer'],
   classpaths: { 'test.runtime': ['x.jar'] },
   configs: {
@@ -73,5 +73,15 @@ if (argv.includes('--control')) {
   const file = rep >= 0 ? argv[rep + 1] : rp;
   const problems = validate(JSON.parse(fs.readFileSync(file, 'utf8')));
   if (problems.length) { console.log('TOOLCHAIN FAILED\n' + problems.join('\n')); process.exit(1); }
+  if (rep < 0) {
+    // -Dbibliocraft.* forwarding: a property given to Gradle must reach the game JVM of every run (and only then)
+    const without = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const r = runNode('tools/run-gradle.mjs', ['--task', 'T1', ':forge:toolchainReport', '-Dbibliocraft.probe=forwarded']);
+    if (r.status !== 0) { console.log('TOOLCHAIN FAILED the probe run did not run'); process.exit(1); }
+    const withProbe = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const bad = ['client', 'server', 'data', 'gameTestServer'].filter((n) => (withProbe.runClasspaths[n].systemProperties || {})['bibliocraft.probe'] !== 'forwarded' || 'bibliocraft.probe' in (without.runClasspaths[n].systemProperties || {}));
+    if (bad.length) { console.log(`TOOLCHAIN FAILED -Dbibliocraft.probe was not forwarded to run(s): ${bad.join(', ')}`); process.exit(1); }
+    console.log('-Dbibliocraft.* forwarding OK: the probe reached the client, server, data and gameTestServer runs');
+  }
   console.log('TOOLCHAIN OK Minecraft 1.20.1, Forge 47.4.x, Parchment 2023.09.03, 3 Seam Kit jars, JEI 15.75.0.244, Buzzier Bees 6.0.x, Blueprint 7.1.x, Java 17, run tasks present');
 }
