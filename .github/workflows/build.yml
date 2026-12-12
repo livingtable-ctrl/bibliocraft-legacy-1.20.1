@@ -19,17 +19,23 @@ jobs:
         with:
           node-version: 22
       - uses: gradle/actions/setup-gradle@v4
+      # the cheap checks that need no build run first and run even when a later step fails (the tree is half-ported until T18)
+      - name: Username and path scan
+        if: always()
+        run: node tools/infra/scan-paths.mjs --history
+      - name: Silent-override lint
+        if: always()
+        run: node tools/port-helper/lint/silent-override.mjs
+      - name: 1.21 residue scan
+        if: always()
+        run: node tools/port-helper/lint/residue.mjs
       - name: Build
         run: ./gradlew :forge:build --no-daemon
       - name: GameTests
+        shell: bash
         run: |
           mkdir -p build/logs
           ./gradlew :forge:runGameTestServer --no-daemon 2>&1 | tee build/logs/gametest.log
       - name: Check the GameTest result
+        if: always()
         run: node tools/infra/check-gametest-result.mjs build/logs/gametest.log
-      - name: Silent-override lint
-        run: node tools/port-helper/lint/silent-override.mjs
-      - name: 1.21 residue scan
-        run: node tools/port-helper/lint/residue.mjs
-      - name: Username and path scan
-        run: node tools/infra/scan-paths.mjs --history

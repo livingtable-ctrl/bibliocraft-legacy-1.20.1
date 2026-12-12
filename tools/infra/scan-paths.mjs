@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import zlib from 'node:zlib';
 import { git, repoRoot, reportControl, tmpDir, rmDir, UPSTREAM_BASE, exitClean } from './lib.mjs';
 
 import { needles, scanBuffer } from './lib.mjs';
@@ -24,6 +25,17 @@ export function scanFiles(root, rels, ns) {
     if (hits.length) found.push(`${r}: ${hits.join(', ')}`);
   }
   return found;
+}
+
+// a one-entry zip whose entry is deflated (so the username is not visible as plain bytes)
+function deflatedZip(name, text) {
+  const data = zlib.deflateRawSync(Buffer.from(text));
+  const n = Buffer.from(name);
+  const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(8, 8); lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(text.length, 22); lh.writeUInt16LE(n.length, 26);
+  const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(8, 10); ch.writeUInt32LE(data.length, 20); ch.writeUInt32LE(text.length, 24); ch.writeUInt16LE(n.length, 28); ch.writeUInt32LE(0, 42);
+  const cdOff = 30 + n.length + data.length;
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(46 + n.length, 12); end.writeUInt32LE(cdOff, 16);
+  return Buffer.concat([lh, n, data, ch, n, end]);
 }
 
 const argv = process.argv.slice(2);
@@ -45,7 +57,13 @@ if (argv.includes('--control')) {
     cases.push(['a clean file passes', scanFiles(t, ['clean.txt'], ns).length === 0]);
     for (const [name, content] of Object.entries(forms)) {
       fs.writeFileSync(path.join(t, 'planted.txt'), content);
-      cases.push([`planted: ${name}`, scanFiles(t, ['planted.txt'], ns).length === 1]);
+      let ok = scanFiles(t, ['planted.txt'], ns).length === 1;
+      if (name === 'the username as a word') { // the same text inside a deflated jar entry must be found too, and a clean jar must pass
+        fs.writeFileSync(path.join(t, 'planted.jar'), deflatedZip('a/b.txt', content));
+        fs.writeFileSync(path.join(t, 'clean.jar'), deflatedZip('a/b.txt', 'nothing to see here\n'));
+        ok = ok && scanFiles(t, ['planted.jar'], ns).length === 1 && scanFiles(t, ['clean.jar'], ns).length === 0 && !fs.readFileSync(path.join(t, 'planted.jar')).toString('latin1').toLowerCase().includes(user);
+      }
+      cases.push([`planted: ${name}${name === 'the username as a word' ? ' (also inside a deflated jar entry)' : ''}`, ok]);
     }
     const rc = reportControl('scan-paths', cases);
     exitClean(t, rc);

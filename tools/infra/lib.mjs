@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -56,13 +57,37 @@ export function needles(env = process.env) {
   return [...new Set(list)];
 }
 
-export function scanBuffer(buf, name, ns) {
-  const text = buf.toString('latin1').toLowerCase();
-  const hits = [];
-  for (const n of ns) if (text.includes(n) || name.toLowerCase().includes(n)) hits.push(n === ns[0] ? 'the username' : 'a local path form');
-  return [...new Set(hits)];
+// the inflated contents of every entry of a zip or jar (also zips inside zips), so a compressed entry is scanned too
+export function zipParts(buf, depth = 0) {
+  const out = [];
+  if (depth > 3 || buf.length < 22 || buf.readUInt32LE(0) !== 0x04034b50) return out;
+  let e = buf.length - 22;
+  while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
+  if (e < 0) return out;
+  try {
+    const count = buf.readUInt16LE(e + 10);
+    let p = buf.readUInt32LE(e + 16);
+    for (let i = 0; i < count; i++) {
+      const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), nlen = buf.readUInt16LE(p + 28), xlen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
+      out.push(Buffer.from(buf.toString('utf8', p + 46, p + 46 + nlen))); // the entry name
+      const start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28);
+      const raw = buf.subarray(start, start + csize);
+      let data = null;
+      try { data = method === 0 ? raw : method === 8 ? zlib.inflateRawSync(raw, { maxOutputLength: 1 << 28 }) : null; } catch { data = null; }
+      if (data) { out.push(data, ...zipParts(data, depth + 1)); }
+      p += 46 + nlen + xlen + clen;
+    }
+  } catch { /* a damaged zip: the raw bytes are still scanned */ }
+  return out;
 }
 
+export function scanBuffer(buf, name, ns) {
+  const texts = [buf, ...zipParts(buf)].map((b) => b.toString('latin1').toLowerCase());
+  const lname = name.toLowerCase();
+  const hits = [];
+  for (const n of ns) if (texts.some((t) => t.includes(n)) || lname.includes(n)) hits.push(n === ns[0] ? 'the username' : 'a local path form');
+  return [...new Set(hits)];
+}
 
 // Remove a control's temp folder, then exit: process.exit inside try would skip the finally block.
 export function exitClean(dir, code) { rmDir(dir); process.exit(code); }

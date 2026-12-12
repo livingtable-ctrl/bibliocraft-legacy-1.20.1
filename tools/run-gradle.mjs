@@ -147,7 +147,7 @@ async function run(opts) {
   console.log(`run-gradle: exit ${code}${killed ? ' (killed by watchdog)' : ''}, peak process-tree RSS ${peak} MB, log ${path.relative(repoRoot, logFile)}`);
   if (killed) return 5;
   if (allowFail && code !== null) return 0; // --allow-fail: a Gradle failure (such as javac errors) is the expected result; refusals and a watchdog kill still fail
-  return code;
+  return code ?? 1; // a child ended by a signal has no exit code: that is a failure
 }
 
 function parse(argv) {
@@ -172,22 +172,42 @@ function mkTemp(prefix) { return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 function writeClaim(dir, line) { fs.writeFileSync(path.join(dir, 'gradle-claim.md'), `# claim\n\n${line}\n`); }
 const HELD = (name, id) => `**GRADLE: HELD by ${name} (${id}) from 2026-01-01 00:00, granted by Coordinator X**: test`;
 
+// the refusals are exercised through the real command line with a stub Gradle: a refusal must exit 3 or 4 and the stub must not run
+function stubGradle(dir) {
+  const stub = path.join(dir, process.platform === 'win32' ? 'stub-gradle.cmd' : 'stub-gradle.sh');
+  if (process.platform === 'win32') fs.writeFileSync(stub, '@echo off\r\necho STUB-RAN\r\n');
+  else { fs.writeFileSync(stub, '#!/bin/sh\necho STUB-RAN\n'); fs.chmodSync(stub, 0o755); }
+  return stub;
+}
+function cliRun(stub, claims, freeMb, extra = []) {
+  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--task', 'TCTL', '--chat', 'Bibliocraft T1', ...extra, ':forge:build'], {
+    encoding: 'utf8',
+    env: { ...process.env, SEAM_CLAIMS_DIR: claims, SEAM_GRADLE_CMD: stub, SEAM_FREE_MB: String(freeMb) },
+  });
+  return { status: r.status, text: (r.stdout || '') + (r.stderr || '') };
+}
+
 function controlClaimRam() {
   const dir = mkTemp('rg-claim-');
+  const claims = path.join(dir, 'claims');
+  fs.mkdirSync(claims);
+  const stub = stubGradle(dir);
+  const logPath = path.join(repoRoot, 'build', 'logs', 'TCTL-build.log');
   let pass = 0;
   const results = [];
   const rec = (name, ok) => { results.push(`${ok ? 'ok  ' : 'FAIL'} ${name}`); if (ok) pass++; };
   try {
-    writeClaim(dir, HELD('Other Chat', 'local_other'));
-    rec('refuses when the claim names another chat', !checkClaim('Bibliocraft T1', dir).ok);
-    writeClaim(dir, HELD('Bibliocraft T1', 'local_me'));
-    const lowRam = checkRam(4096, { SEAM_FREE_MB: '7000' }); // passes the old x1 rule (6656), refused by R10 x1.5 (8704)
-    rec('refuses when free RAM is below the threshold', !lowRam.ok);
-    rec('refuses when the claim file is unreadable', !checkClaim('Bibliocraft T1', path.join(dir, 'missing')).ok);
-    const own = checkClaim('Bibliocraft T1', dir);
-    const ram = checkRam(4096, { SEAM_FREE_MB: '20000' }) ;
-    rec('starts when its own chat holds the claim and RAM is enough', own.ok && ram.ok);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    writeClaim(claims, HELD('Other Chat', 'local_other'));
+    const other = cliRun(stub, claims, 30000);
+    rec('refuses (exit 3, Gradle never started) when the claim names another chat', other.status === 3 && !other.text.includes('STUB-RAN'));
+    writeClaim(claims, HELD('Bibliocraft T1', 'local_me'));
+    const low = cliRun(stub, claims, Math.round(DEFAULT_ESTIMATE_MB * 1.5) + 2560 - 1); // passes the old x1 rule, refused by R10 x1.5
+    rec('refuses (exit 4, Gradle never started) when free RAM is below the threshold', low.status === 4 && !low.text.includes('STUB-RAN'));
+    const unreadable = cliRun(stub, path.join(dir, 'missing'), 30000);
+    rec('refuses (exit 3, Gradle never started) when the claim file is unreadable', unreadable.status === 3 && !unreadable.text.includes('STUB-RAN'));
+    const own = cliRun(stub, claims, 30000);
+    rec('starts when its own chat holds the claim and RAM is enough', own.status === 0 && own.text.includes('STUB-RAN'));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(logPath, { force: true }); }
   for (const r of results) console.log(r);
   console.log(pass === 4 ? 'CONTROL OK run-gradle 4/4' : `CONTROL FAILED run-gradle ${pass}/4`);
   return pass === 4 ? 0 : 1;

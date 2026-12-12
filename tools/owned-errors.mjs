@@ -4,8 +4,13 @@
 //   node tools/owned-errors.mjs --control
 // The log must show that javac really ran (`> Task :forge:compileJava` executed, not skipped or up to date); otherwise the
 // count is UNKNOWN and the command fails, so a skipped compile never reads as `OWNED ERRORS 0`.
+// The parsed error count must equal javac's own `N errors` line and the list must not be truncated (`only showing the first N
+// errors`); otherwise the count is UNKNOWN too, so an error this parser cannot read never reads as `OWNED ERRORS 0`. --max must be a
+// whole number.
 // A porting task passes its compile gate when this count is 0 for its own files; foreign errors are listed as a number.
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -43,6 +48,17 @@ export function compileRan(log) {
   return /^> Task :(?:forge:)?compileJava(?: FAILED)?\s*$/m.test(log);
 }
 
+// why the log cannot be trusted, or null: javac's summary line must match what was parsed and the error list must be complete
+export function untrusted(log) {
+  if (/only showing the first \d+ errors?/.test(log)) return 'javac truncated its error list (only showing the first N errors); raise -Xmaxerrs';
+  const { owned, foreign } = count(log, ['**']);
+  const sum = /^(\d+) errors?\s*$/m.exec(log);
+  const parsed = owned + foreign;
+  if (sum && Number(sum[1]) !== parsed) return `javac reports ${sum[1]} errors but ${parsed} were parsed`;
+  if (!sum && parsed > 0) return `${parsed} errors were parsed but the log has no javac summary line`;
+  return null;
+}
+
 export function count(log, globs) {
   const res = globs.map(globToRegex);
   let owned = 0;
@@ -70,9 +86,31 @@ if (argv.includes('--control')) {
     '2 errors',
   ].join('\n');
   const globs = ['forge/src/main/java/com/example/mine/**'];
-  const r = count(log, globs);
-  const guard = !compileRan('> Task :forge:compileJava UP-TO-DATE\nBUILD SUCCESSFUL') && !compileRan('') && compileRan(log);
-  const results = [['the planted owned error is reported', r.owned === 1], ['the planted foreign error is ignored', r.foreign === 1 && !r.files.has('forge/src/main/java/com/example/other/Foreign.java')], ['a log in which javac never ran is refused as UNKNOWN', guard]];
+  // the checks run through the real command line on canned log files
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owned-errors-'));
+  const cli = (text, ...extra) => {
+    const lf = path.join(dir, `log-${fs.readdirSync(dir).length}.log`);
+    fs.writeFileSync(lf, text);
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--log', lf, '--owns', globs.join(','), ...extra], { encoding: 'utf8' });
+    return { status: r.status, text: (r.stdout || '') + (r.stderr || '') };
+  };
+  let results;
+  try {
+    const run = cli(log);
+    const untrustedCases = [
+      cli('> Task :forge:compileJava UP-TO-DATE\nBUILD SUCCESSFUL'),
+      cli('> Task :forge:compileJava FAILED\nerror: release version 17 not supported\n1 error'),
+      cli(log.replace('2 errors', '5 errors')),
+      cli(log.replace('2 errors', '100 errors\nonly showing the first 100 errors, of 300 total; use -Xmaxerrs if you would like to see more')),
+      cli(log, '--max', 'abc'),
+    ];
+    const expectedStatus = [3, 3, 3, 3, 2];
+    results = [
+      ['the planted owned error is reported (exit 1, 1 owned)', run.status === 1 && run.text.includes('OWNED ERRORS 1 (foreign errors ignored: 1)')],
+      ['the planted foreign error is ignored', run.text.includes('forge/src/main/java/com/example/mine/Owned.java') && !run.text.includes('Foreign.java')],
+      ['a log it cannot trust is refused: compile skipped, an error line javac counts but the parser cannot read, a summary that disagrees, a truncated list (exit 3 each), and a non-numeric --max (exit 2)', untrustedCases.every((c, i) => c.status === expectedStatus[i] && !c.text.includes('OWNED ERRORS 0'))],
+    ];
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   let pass = 0;
   for (const [n, ok] of results) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${n}`); if (ok) pass++; }
   console.log(pass === 3 ? 'CONTROL OK owned-errors 3/3' : `CONTROL FAILED owned-errors ${pass}/3`);
@@ -86,6 +124,8 @@ if (argv.includes('--control')) {
   if (!fs.existsSync(logFile)) { console.log(`OWNED ERRORS UNKNOWN: log not found: ${path.relative(root, logFile)}`); process.exit(3); }
   const log = fs.readFileSync(logFile, 'utf8');
   if (!compileRan(log)) { console.log('OWNED ERRORS UNKNOWN: the log does not show :forge:compileJava executing (compile skipped, up to date, or failed before javac)'); process.exit(3); }
+  const why = untrusted(log);
+  if (why) { console.log(`OWNED ERRORS UNKNOWN: ${why}`); process.exit(3); }
   if (baseline) {
     const { owned, files } = count(log, ['**']);
     const lines = [...files].sort(([a], [b]) => a.localeCompare(b)).map(([f, n]) => `${n}\t${f}`);
@@ -98,5 +138,6 @@ if (argv.includes('--control')) {
   for (const [f, n] of files) console.log(`${n}\t${f}`);
   console.log(`OWNED ERRORS ${owned} (foreign errors ignored: ${foreign})`);
   const max = arg('--max');
+  if (max !== null && !/^\d+$/.test(max)) { console.error('--max must be a whole number'); process.exit(2); }
   process.exit(owned > Number(max || 0) ? 1 : 0);
 }
