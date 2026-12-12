@@ -52,10 +52,12 @@ export function compileRan(log) {
 export function untrusted(log) {
   if (/only showing the first \d+ errors?/.test(log)) return 'javac truncated its error list (only showing the first N errors); raise -Xmaxerrs';
   const { owned, foreign } = count(log, ['**']);
-  const sum = /^(\d+) errors?\s*$/m.exec(log);
+  // one log can hold several compile tasks (api, main, data, test), each with its own `N errors` line: they are added up
+  const sums = [...log.matchAll(/^(\d+) errors?\s*$/gm)].map((m) => Number(m[1]));
+  const total = sums.reduce((a, b) => a + b, 0);
   const parsed = owned + foreign;
-  if (sum && Number(sum[1]) !== parsed) return `javac reports ${sum[1]} errors but ${parsed} were parsed`;
-  if (!sum && parsed > 0) return `${parsed} errors were parsed but the log has no javac summary line`;
+  if (sums.length && total !== parsed) return `javac reports ${total} errors (${sums.join(' + ')}) but ${parsed} were parsed`;
+  if (!sums.length && parsed > 0) return `${parsed} errors were parsed but the log has no javac summary line`;
   return null;
 }
 
@@ -97,18 +99,21 @@ if (argv.includes('--control')) {
   let results;
   try {
     const run = cli(log);
+    // two compile tasks in one log (compileApiJava 1 error, compileJava 2 errors): counted against the sum of their summaries
+    const two = cli(['> Task :forge:compileApiJava FAILED', `${root}/forge/src/main/java/com/example/mine/Api.java:3: error: cannot find symbol`, '1 error', '> Task :forge:compileJava FAILED', `${root}/forge/src/main/java/com/example/mine/Owned.java:10: error: cannot find symbol`, `${root}/forge/src/main/java/com/example/other/Foreign.java:7: error: package does not exist`, '2 errors'].join('\n'));
     const untrustedCases = [
       cli('> Task :forge:compileJava UP-TO-DATE\nBUILD SUCCESSFUL'),
+      cli(''),
       cli('> Task :forge:compileJava FAILED\nerror: release version 17 not supported\n1 error'),
       cli(log.replace('2 errors', '5 errors')),
       cli(log.replace('2 errors', '100 errors\nonly showing the first 100 errors, of 300 total; use -Xmaxerrs if you would like to see more')),
       cli(log, '--max', 'abc'),
     ];
-    const expectedStatus = [3, 3, 3, 3, 2];
+    const expectedStatus = [3, 3, 3, 3, 3, 2];
     results = [
-      ['the planted owned error is reported (exit 1, 1 owned)', run.status === 1 && run.text.includes('OWNED ERRORS 1 (foreign errors ignored: 1)')],
+      ['the planted owned error is reported (exit 1, 1 owned), and in a two-task log (compileApiJava 1 error + compileJava 2 errors) the owned errors of both tasks are counted against the sum of their summaries', run.status === 1 && run.text.includes('OWNED ERRORS 1 (foreign errors ignored: 1)') && two.status === 1 && two.text.includes('OWNED ERRORS 2 (foreign errors ignored: 1)')],
       ['the planted foreign error is ignored', run.text.includes('forge/src/main/java/com/example/mine/Owned.java') && !run.text.includes('Foreign.java')],
-      ['a log it cannot trust is refused: compile skipped, an error line javac counts but the parser cannot read, a summary that disagrees, a truncated list (exit 3 each), and a non-numeric --max (exit 2)', untrustedCases.every((c, i) => c.status === expectedStatus[i] && !c.text.includes('OWNED ERRORS 0'))],
+      ['a log it cannot trust is refused: compile skipped, an empty log, an error line javac counts but the parser cannot read, a summary that disagrees, a truncated list (exit 3 each), and a non-numeric --max (exit 2)', untrustedCases.every((c, i) => c.status === expectedStatus[i] && !c.text.includes('OWNED ERRORS 0'))],
     ];
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   let pass = 0;

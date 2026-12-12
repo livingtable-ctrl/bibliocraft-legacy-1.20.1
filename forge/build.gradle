@@ -241,10 +241,11 @@ tasks.withType(AbstractArchiveTask).configureEach {
 
 // While the tree is half ported the whole compile fails by design; porting tasks count only their own files
 // (tools/owned-errors.mjs), so javac reports every error and goes on to the flow phase.
-// tools/run-gradle.mjs --allow-fail sets -Pbibliocraft.compileErrorsExpected: every compile task then reports its javac errors
+// tools/run-gradle.mjs --allow-fail sets the environment variable BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED=1 (a gradle.properties entry or a
+// -P property cannot switch it on): every compile task then reports its javac errors
 // without failing, so compileJava also runs while compileApiJava (T8's files) is still broken, and the log holds the errors of
 // all source sets for tools/owned-errors.mjs. A normal build never sets it.
-def compileErrorsExpected = providers.gradleProperty('bibliocraft.compileErrorsExpected').isPresent()
+def compileErrorsExpected = System.getenv('BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED') == '1'
 tasks.withType(JavaCompile).configureEach {
     options.compilerArgs += ['-Xmaxerrs', '10000', '-XDshould-stop.ifError=FLOW']
     if (compileErrorsExpected) {

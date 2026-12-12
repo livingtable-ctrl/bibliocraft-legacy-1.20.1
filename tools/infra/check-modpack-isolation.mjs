@@ -124,7 +124,16 @@ if (arg('--log-says-off')) {
     // fault 1: bibliocraft.modpack=true in a gradle.properties must fail part 1
     const planted = path.join(t, 'gradle.properties');
     fs.writeFileSync(planted, `${PROP}=true\n`);
-    const f1 = part1([planted], {}).length > 0 && part1([path.join(t, 'none.properties')], {}).length === 0;
+    // ... and a leftover sample forge/modpack.gradle (an interrupted earlier run) stops the check before Gradle starts (run in a temp copy of the tree)
+    const tree = path.join(t, 'tree');
+    fs.mkdirSync(path.join(tree, 'tools/infra'), { recursive: true });
+    fs.mkdirSync(path.join(tree, 'forge'));
+    for (const n of ['check-modpack-isolation.mjs', 'lib.mjs']) fs.copyFileSync(path.join(repoRoot, 'tools/infra', n), path.join(tree, 'tools/infra', n));
+    fs.writeFileSync(path.join(tree, 'gradle.properties'), 'forge_version=0\n');
+    fs.writeFileSync(path.join(tree, 'forge/modpack.gradle'), SAMPLE.replace(/\n/g, '\r\n'));
+    const left = spawnSync(process.execPath, [path.join(tree, 'tools/infra/check-modpack-isolation.mjs'), '--task', 'T1'], { encoding: 'utf8' });
+    const refused = left.status === 1 && /interrupted earlier run/.test(left.stdout || '') && fs.existsSync(path.join(tree, 'forge/modpack.gradle'));
+    const f1 = part1([planted], {}).length > 0 && part1([path.join(t, 'none.properties')], {}).length === 0 && refused;
     // fault 2: an `implementation` dependency in the sample must fail part 2 through the classpath comparison
     const a = withModpackFile(SAMPLE, () => gradle([], 'default build'));
     if (JSON.stringify(a.report) .includes('apiguardian')) throw new Error(`${PLANT} is already on a classpath; pick another planted dependency`);
@@ -139,7 +148,7 @@ if (arg('--log-says-off')) {
     const staticOk = t1.startsWith('--task T1 ') && t1.includes('-x :forge:compileJava') && t1.includes('-x :forge:reobfJar') && !gradleArgs('T18').includes('-x');
     const f4 = TASK === 'T1' ? staticOk : staticOk && [a, bad, bad2].every((x) => x.args[1] === TASK && !x.args.includes('-x') && x.hasClasses && x.relJar);
     console.log(`(the planted dependency changed: ${problems.join('; ') || 'nothing'})`);
-    cases = [['bibliocraft.modpack=true in gradle.properties fails part 1', f1], ['a modpack.gradle that adds an implementation dependency fails part 2 (classpaths, not the jar)', f2], ['a modpack.gradle that adds to additionalRuntimeClasspath fails part 2', f3], [TASK === 'T1' ? '--task T1 builds the resources-only jar (compile and reobf excluded) and any other task builds nothing excluded' : `--task ${TASK}: the runs passed no -x, ran under that task and built jars holding .class files, the release jar included`, f4]];
+    cases = [['bibliocraft.modpack=true in gradle.properties fails part 1 (and a leftover sample modpack.gradle is refused before Gradle starts)', f1], ['a modpack.gradle that adds an implementation dependency fails part 2 (classpaths, not the jar)', f2], ['a modpack.gradle that adds to additionalRuntimeClasspath fails part 2', f3], [TASK === 'T1' ? '--task T1 builds the resources-only jar (compile and reobf excluded) and any other task builds nothing excluded' : `--task ${TASK}: the runs passed no -x, ran under that task and built jars holding .class files, the release jar included`, f4]];
   } catch (e) { console.log(`CONTROL FAILED ${e.message}`); failed = true; } finally { rmDir(t); }
   process.exit(failed ? 1 : reportControl('check-modpack-isolation', cases, 4));
 } else {

@@ -73,8 +73,11 @@ export function gradleTaskName(args) {
   return first.split(':').filter(Boolean).pop() || 'default';
 }
 
-export function childEnv(base, clearModpackEnv) {
+export const COMPILE_ERRORS_ENV = 'BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED';
+export function childEnv(base, clearModpackEnv, compileErrorsExpected = false) {
   const env = { ...base };
+  delete env[COMPILE_ERRORS_ENV]; // only --allow-fail sets it, never the caller's environment
+  if (compileErrorsExpected) env[COMPILE_ERRORS_ENV] = '1';
   if (clearModpackEnv) delete env[MODPACK_ENV];
   return env;
 }
@@ -123,11 +126,11 @@ async function run(opts) {
   const log = fs.createWriteStream(logFile);
   const cmd = env.SEAM_GRADLE_CMD || (process.platform === 'win32' ? path.join(repoRoot, 'gradlew.bat') : path.join(repoRoot, 'gradlew'));
   const quote = (a) => (/[\s"&|<>^]/.test(a) ? '"' + a.replace(/"/g, '""') + '"' : a);
-  const finalArgs = allowFail && !gradleArgs.some((a) => a.startsWith('-Pbibliocraft.compileErrorsExpected')) ? [...gradleArgs, '-Pbibliocraft.compileErrorsExpected=true'] : gradleArgs;
+  const finalArgs = gradleArgs;
   const winArgs = ['/d', '/s', '/c', '"' + [cmd, ...finalArgs].map((a, i) => (i === 0 ? '"' + a + '"' : quote(a))).join(' ') + '"'];
   const child = process.platform === 'win32'
-    ? spawn('cmd.exe', winArgs, { cwd: repoRoot, env: childEnv(env, clearModpackEnv), windowsVerbatimArguments: true })
-    : spawn(cmd, finalArgs, { cwd: repoRoot, env: childEnv(env, clearModpackEnv), detached: true });
+    ? spawn('cmd.exe', winArgs, { cwd: repoRoot, env: childEnv(env, clearModpackEnv, !!allowFail), windowsVerbatimArguments: true })
+    : spawn(cmd, finalArgs, { cwd: repoRoot, env: childEnv(env, clearModpackEnv, !!allowFail), detached: true });
   let peak = 0;
   let killed = false;
   const watch = setInterval(() => {
@@ -219,22 +222,22 @@ async function controlRelease() {
   const claims = path.join(dir, 'claims');
   fs.mkdirSync(claims);
   writeClaim(claims, HELD('Bibliocraft T1', 'local_me'));
-  if (process.platform === 'win32') fs.writeFileSync(stub, '@echo off\r\necho STUB-ENV[%ORG_GRADLE_PROJECT_bibliocraft.modpack%]\r\n');
-  else { fs.writeFileSync(stub, '#!/bin/sh\necho "STUB-ENV[$(printenv ORG_GRADLE_PROJECT_bibliocraft.modpack)]"\n'); fs.chmodSync(stub, 0o755); }
+  if (process.platform === 'win32') fs.writeFileSync(stub, '@echo off\r\necho STUB-ENV[%ORG_GRADLE_PROJECT_bibliocraft.modpack%] CE[%BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED%]\r\n');
+  else { fs.writeFileSync(stub, '#!/bin/sh\necho "STUB-ENV[$(printenv ORG_GRADLE_PROJECT_bibliocraft.modpack)] CE[$(printenv BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED)]"\n'); fs.chmodSync(stub, 0o755); }
   const results = [];
   let pass = 0;
   const rec = (name, ok) => { results.push(`${ok ? 'ok  ' : 'FAIL'} ${name}`); if (ok) pass++; };
   const runStub = (extra) => {
     const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--task', 'TCTL', '--chat', 'Bibliocraft T1', ...extra, ':forge:build'], {
       encoding: 'utf8',
-      env: { ...process.env, [MODPACK_ENV]: 'true', SEAM_CLAIMS_DIR: claims, SEAM_GRADLE_CMD: stub, SEAM_FREE_MB: '30000' },
+      env: { ...process.env, [MODPACK_ENV]: 'true', [COMPILE_ERRORS_ENV]: '1', SEAM_CLAIMS_DIR: claims, SEAM_GRADLE_CMD: stub, SEAM_FREE_MB: '30000' },
     });
     return r.stdout + r.stderr;
   };
   const logPath = path.join(repoRoot, 'build', 'logs', 'TCTL-build.log');
   try {
     const without = runStub([]);
-    rec('the variable reaches the stub without --clear-modpack-env', without.includes('STUB-ENV[true]'));
+    rec('the variable reaches the stub without --clear-modpack-env, and a compile-errors variable set by the caller does not (only --allow-fail sets it)', without.includes('STUB-ENV[true]') && without.includes('CE[]') && runStub(['--allow-fail']).includes('CE[1]'));
     const withFlag = runStub(['--clear-modpack-env']);
     rec('the variable does not reach the stub with --clear-modpack-env', withFlag.includes('STUB-ENV[]') && !withFlag.includes('STUB-ENV[true]'));
     rec('the log file appears at build/logs/<task>-<gradle task>.log', fs.existsSync(logPath) && fs.readFileSync(logPath, 'utf8').includes('STUB-ENV'));
