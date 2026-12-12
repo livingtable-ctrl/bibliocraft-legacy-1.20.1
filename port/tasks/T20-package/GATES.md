@@ -14,9 +14,9 @@ Scope: Build the reobfuscated jar (not `build/devlibs`), check its contents, wri
   EXPECT: /MODPACK HOOK OFF[\s\S]*JAR OK/
   EVIDENCE: pending
 
-- [ ] G2: planted faults: check-jar fails on temp jars with LICENSE removed, a Mojang-named class, and a planted local path
+- [ ] G2: planted faults: check-jar passes a good jar and fails on temp jars with the LICENSE removed, a class that calls a Mojang-named member, a planted local path, a wrong modId and a wrong displayName; the tsrg lookup matches on owner, name and descriptor, so DyeColor.values() and a name that collides across owners pass; a Mojang-named call through the mod's own subclass is refused; a field the mod class declares itself passes while the same reference with no declaring class is refused; a method the mod class overrides is refused while a private one and a static one pass; --sums passes a matching file and refuses a changed one; a jar built with the JDK jar tool round-trips and the zip reader reads it
   CHECK: node tools/infra/check-jar.mjs --control
-  EXPECT: CONTROL OK 3/3
+  EXPECT: CONTROL OK check-jar 17/17
   EVIDENCE: pending
 
 - [ ] G3: port/release/SHA256SUMS matches the built jar

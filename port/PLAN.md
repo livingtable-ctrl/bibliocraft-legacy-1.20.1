@@ -228,7 +228,7 @@ agree and that no two tasks in one wave own the same path.
 <!-- dispatch:start -->
 | Task | Title | Stage | Wave | Owns (plus its own `port/tasks/<dir>/**`, `port/timelog/T<n>.md`, `port/notes/T<n>/**`) | Needs | Tier | Model / effort | pd | Claims | Ledger |
 |---|---|---|---|---|---|---|---|---|---|---|
-| T1 | Port repo, toolchain and infrastructure scripts | B | 0 | `**` | Owner answers (2026-12-11, "All Recommended"): Q1 mod id `bibliocraft`, Q2 name "Bibliocraft Legacy" marked "Unofficial 1.20.1 port", Q3 public repo `livingtable-ctrl/bibliocraft-legacy-1.20.1`, Q4 new repo (not a fork) with upstream history to 52b2346, Q5 version `1.20.1-1.6.6-port.1`, Q9 downloads; still needed: the owner's own yes in T1's chat to create the repo (R4) | judgment | Sonnet / medium | 2.25 | gradle | `tasks/T1-bootstrap/GATES.md` |
+| T1 | Port repo, toolchain and infrastructure scripts | B | 0 | `**` | Owner answers (2026-12-11, "All Recommended"): Q1 mod id `bibliocraft`, Q2 name "Bibliocraft Legacy" marked "Unofficial 1.20.1 port", Q3 public repo `livingtable-ctrl/bibliocraft-legacy-1.20.1`, Q4 new repo (not a fork) with upstream history to 52b2346, Q5 version `1.20.1-1.6.6-port.1`, Q9 downloads; still needed: the owner's own yes in T1's chat to create the repo (R4) | judgment | Sonnet / medium | 3.25 | gradle | `tasks/T1-bootstrap/GATES.md` |
 | T2 | Port helper: import and constant rewrite script (K1, K3, K4) | B | 1 | `tools/port-helper/rewrite/**` | T1; T5 for the TIMELOG gate | mechanical | Sonnet / medium | 0.75 | none (Node only) | `tasks/T2-rewrite-imports/GATES.md` |
 | T3 | Port helper: silent-override lint and 1.21 residue scanner | B | 1 | `tools/port-helper/lint/**` | T1; T5 for the TIMELOG gate | mechanical | Sonnet / medium | 0.4 | none (Node only) | `tasks/T3-override-lint/GATES.md` |
 | T4 | Port helper: resource script (V6, L6, L1) | B | 1 | `tools/port-helper/resources/**` | T1; T5 for the TIMELOG gate | mechanical | Sonnet / medium | 0.4 | none (Node only) | `tasks/T4-resource-script/GATES.md` |
@@ -251,7 +251,7 @@ agree and that no two tasks in one wave own the same path.
 | T20 | Stage D: package the release jar | D | 9 | `port/release/**`, `CHANGELOG.md`, `gradle.properties` | T19 approved | mechanical | Sonnet / medium | 0.5 | gradle | `tasks/T20-package/GATES.md` |
 | T21 | Stage D: TIMELOG review and the codemod decision | D | 9 | `port/reports/codemod-decision.md` | T18 (all porting timelogs final) | judgment | Opus / medium | 0.25 | none | `tasks/T21-codemod-decision/GATES.md` |
 
-Total: 22 tasks, 31.2 pd.
+Total: 22 tasks, 32.2 pd.
 <!-- dispatch:end -->
 
 ## 7. Effort against the port plan's 24 pd
@@ -265,7 +265,7 @@ the "Difference" column sums to this plan's total minus 24.
 <!-- effort:start -->
 | Plan row (pd) | Tasks (pd) | Difference | Reason |
 |---|---|---|---|
-| Toolchain (2) | T1 (2.25) | +0.25 | JEI, Buzzier Bees and Blueprint dependencies, four run configurations with the test source set, and a planted-fault control on every T1 check |
+| Toolchain (2) | T1 (3.25) | +1.25 | JEI, Buzzier Bees and Blueprint dependencies, four run configurations with the test source set, a planted-fault control on every T1 check, and the four checkers later tasks run (server-boot, ci-status, check-client-smoke, check-jar), written here so no task judges itself |
 | Port helper (2) | T2 0.75 + T3 0.4 + T4 0.4 + T5 0.15 (1.7) | -0.3 | Sized from the codemod report's low-to-middle figures; the compare tools moved to T6 |
 | Components 1.25 + networking 0.75 + registration 3 + interaction 2 + capabilities and save/load 2 (9) | T7 0.75 + T8 3 + T9 1.25 + T10 1.75 + T11 1.5 + T12 1.75 (10) | +1 | Found in the source: `CraftingInput` in 3 classes (+0.5); sword-pedestal dyeing, the wrapped dispenser behaviours and the glint override (+0.25); writing an interaction table and passing the NBT-key and codec diffs in each of T9-T12 (+0.25) |
 | Printing table (3) | T13 (3) | 0 | As planned |
@@ -279,7 +279,7 @@ the "Difference" column sums to this plan's total minus 24.
 | (none) | T21 (0.25) | +0.25 | The codemod decision the plan's time log is for |
 <!-- effort:end -->
 
-Range: 29-33.5 pd. The interaction rows, T14 and T17 carry the most uncertainty.
+Range: 30-34.5 pd. The interaction rows, T14 and T17 carry the most uncertainty.
 
 ## 8. Biggest risks
 

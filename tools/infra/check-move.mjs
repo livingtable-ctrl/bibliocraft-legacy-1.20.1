@@ -3,7 +3,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, read, repoRoot, tmpDir, rmDir, UPSTREAM_BASE } from './lib.mjs';
+import { git, read, repoRoot, tmpDir, rmDir, UPSTREAM_BASE, exitClean } from './lib.mjs';
 
 function upstreamBlobs() {
   const out = git(['ls-tree', '-r', '-z', UPSTREAM_BASE, '--', 'src']);
@@ -78,7 +78,7 @@ if (process.argv.includes('--control')) {
     const f2 = path.join(clean, 'forge', files.find((f) => f.endsWith('.png')));
     fs.rmSync(f2);
     const delFault = compareTree(clean, false).problems.some((p) => p.includes('missing'));
-    process.exit(reportControlSummary(okClean, byteFault, delFault));
+    exitClean(t, reportControlSummary(okClean, byteFault, delFault));
   } finally { rmDir(t); }
 } else {
   const replaced = replacedList();

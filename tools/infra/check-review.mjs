@@ -1,4 +1,4 @@
-// G11/G18 (R1): an Opus advisor reviewed the task's final diff and gate output. port/notes/<Tn>/review.md has
+// The advisor-review gate (the last gate of every ledger: G22 in T1, G12 in T18) (R1): an Opus advisor reviewed the task's final diff and gate output. port/notes/<Tn>/review.md has
 //   Reviewed commit: <sha>
 //   Verdict: "<the advisor's verdict, quoted>"
 //   Findings: one line each, `- F<n> (<level>): <text> | FIXED <sha>`  or  `... | ACCEPTED ruling: <who, what>`
@@ -10,7 +10,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repoRoot, reportControl, tmpDir, rmDir } from './lib.mjs';
+import { repoRoot, reportControl, tmpDir, rmDir, exitClean } from './lib.mjs';
 
 const g = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 const gOk = (cwd, args) => { try { return g(cwd, args); } catch { return null; } };
@@ -69,8 +69,8 @@ if (argv.includes('--control')) {
     fs.writeFileSync(path.join(t, 'a.txt'), '2\n');
     run('add', '-A'); run('commit', '-qm', 'later change to an owned path');
     const stale = validate({ ...base, note: good }).some((x) => x.includes('no longer HEAD'));
-    if (!pre) { console.log('CONTROL FAILED precondition: a good note does not pass'); process.exit(1); }
-    process.exit(reportControl('check-review', [
+    if (!pre) { console.log('CONTROL FAILED precondition: a good note does not pass'); exitClean(t, 1); }
+    exitClean(t, reportControl('check-review', [
       ['a note with no verdict is refused', noVerdict],
       ['a note naming a commit that is no longer HEAD for the owned paths is refused', stale],
       ['a note with an unfixed finding is refused', unfixed],

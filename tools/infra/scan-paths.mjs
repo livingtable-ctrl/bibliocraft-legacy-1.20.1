@@ -8,24 +8,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { git, repoRoot, reportControl, tmpDir, rmDir, UPSTREAM_BASE } from './lib.mjs';
+import { git, repoRoot, reportControl, tmpDir, rmDir, UPSTREAM_BASE, exitClean } from './lib.mjs';
 
-export function needles(env = process.env) {
-  const user = (env.USERNAME || env.USER || os.userInfo().username || '').toLowerCase();
-  const list = [];
-  if (user.length >= 3) list.push(user);
-  const home = (env.USERPROFILE || os.homedir() || '').toLowerCase();
-  for (const h of [home, home.replace(/\\/g, '/')]) if (h.length > 4) list.push(h);
-  if (user) list.push(`c:/users/${user}`, `c:\\users\\${user}`, `/c/users/${user}`, `/users/${user}`, `/home/${user}`);
-  return [...new Set(list)];
-}
-
-export function scanBuffer(buf, name, ns) {
-  const text = buf.toString('latin1').toLowerCase();
-  const hits = [];
-  for (const n of ns) if (text.includes(n) || name.toLowerCase().includes(n)) hits.push(n === ns[0] ? 'the username' : 'a local path form');
-  return [...new Set(hits)];
-}
+import { needles, scanBuffer } from './lib.mjs';
+export { needles, scanBuffer };
 
 function trackedFiles() { return git(['ls-files', '-z']).split('\0').filter(Boolean); }
 
@@ -62,7 +48,7 @@ if (argv.includes('--control')) {
       cases.push([`planted: ${name}`, scanFiles(t, ['planted.txt'], ns).length === 1]);
     }
     const rc = reportControl('scan-paths', cases);
-    process.exit(rc);
+    exitClean(t, rc);
   } finally { rmDir(t); }
 }
 

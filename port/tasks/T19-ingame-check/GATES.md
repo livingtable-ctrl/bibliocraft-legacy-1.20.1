@@ -14,9 +14,9 @@ Scope: An automated client smoke run (dev client joins a fresh world, places one
   EXPECT: /CLIENT SMOKE OK \d+ blocks, \d+ screens/
   EVIDENCE: pending
 
-- [ ] G2: planted fault: the smoke-log check fails on a canned log with one missing model and one exception
+- [ ] G2: planted fault: the smoke-log check fails on a canned log with one missing model, one exception, a count mismatch, a missing DONE line, a missing world reload, a registered block id never placed, a menu type never opened and a non-menu screen never opened, and each expected-list reader (blocks, menus, non-menu screens) counting a canned tree exactly, an abstract screen class and a container screen not counted
   CHECK: node tools/infra/check-client-smoke.mjs --control
-  EXPECT: CONTROL OK 2/2
+  EXPECT: CONTROL OK check-client-smoke 9/9
   EVIDENCE: pending
 
 - [ ] G3: the modpack server boots to "Done" with no ERROR from bibliocraft or seamkit and no tag warning naming bibliocraft, and in that pack the XP-fluid mod's fluid enters the iron printing table's tank

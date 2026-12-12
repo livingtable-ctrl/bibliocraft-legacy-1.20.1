@@ -45,3 +45,24 @@ export function runNode(script, args, opts = {}) {
 export function sha256File(p) {
   return execFileSync('node', ['-e', `const c=require('crypto'),f=require('fs');process.stdout.write(c.createHash('sha256').update(f.readFileSync(process.argv[1])).digest('hex'))`, p], { encoding: 'utf8' });
 }
+
+export function needles(env = process.env) {
+  const user = (env.USERNAME || env.USER || os.userInfo().username || '').toLowerCase();
+  const list = [];
+  if (user.length >= 3) list.push(user);
+  const home = (env.USERPROFILE || os.homedir() || '').toLowerCase();
+  for (const h of [home, home.replace(/\\/g, '/')]) if (h.length > 4) list.push(h);
+  if (user) list.push(`c:/users/${user}`, `c:\\users\\${user}`, `/c/users/${user}`, `/users/${user}`, `/home/${user}`);
+  return [...new Set(list)];
+}
+
+export function scanBuffer(buf, name, ns) {
+  const text = buf.toString('latin1').toLowerCase();
+  const hits = [];
+  for (const n of ns) if (text.includes(n) || name.toLowerCase().includes(n)) hits.push(n === ns[0] ? 'the username' : 'a local path form');
+  return [...new Set(hits)];
+}
+
+
+// Remove a control's temp folder, then exit: process.exit inside try would skip the finally block.
+export function exitClean(dir, code) { rmDir(dir); process.exit(code); }

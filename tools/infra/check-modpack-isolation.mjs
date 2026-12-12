@@ -1,4 +1,4 @@
-// G8/G9: the modpack hook (forge/build.gradle applies forge/modpack.gradle only with -Pbibliocraft.modpack) is off by
+// T1 G8 and (with --task T18) T18 G10: the modpack hook (forge/build.gradle applies forge/modpack.gradle only with -Pbibliocraft.modpack) is off by
 // default and isolated.
 //   node tools/infra/check-modpack-isolation.mjs --task T1            both parts (runs Gradle through tools/run-gradle.mjs)
 //   node tools/infra/check-modpack-isolation.mjs --task T1 --control  planted faults (gradle.properties; implementation dep)
@@ -13,6 +13,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { repoRoot, reportControl, runNode, tmpDir, rmDir } from './lib.mjs';
 
 const PROP = 'bibliocraft.modpack';
@@ -43,8 +44,17 @@ export function part1(files, env = process.env) {
 
 export const logSaysOff = (log) => /modpack hook: off/.test(log) && !/modpack hook: on/.test(log);
 
-function gradle(extraArgs, label) {
-  const r = runNode('tools/run-gradle.mjs', ['--task', 'T1', ':forge:toolchainReport', ':forge:jar', '--rerun', '-x', ':forge:compileJava', '-x', ':forge:compileApiJava', '-x', ':forge:reobfJar', ...extraArgs], { maxBuffer: 1 << 28 });
+// T1: the tree does not compile on 1.20.1 yet, so the jar is the resources-only jar (compile and reobf excluded).
+// Any later task (T18): the full build, nothing excluded, under that task's own Gradle claim.
+export function gradleArgs(task, extraArgs = []) {
+  const trim = task === 'T1' ? ['-x', ':forge:compileJava', '-x', ':forge:compileApiJava', '-x', ':forge:reobfJar'] : [];
+  return ['--task', task, ':forge:toolchainReport', ':forge:jar', '--rerun', ...trim, ...extraArgs];
+}
+
+let TASK = 'T1';
+function gradle(extraArgs, label, task = TASK) {
+  const passed = gradleArgs(task, extraArgs);
+  const r = runNode('tools/run-gradle.mjs', passed, { maxBuffer: 1 << 28 });
   const out = (r.stdout || '') + (r.stderr || '');
   if (r.status !== 0) throw new Error(`${label}: Gradle run failed (exit ${r.status}): ${out.split(/\r?\n/).filter((l) => /REFUSED|FAILED|went wrong|error/i.test(l)).slice(0, 4).join(' | ')}`);
   const report = JSON.parse(fs.readFileSync(path.join(repoRoot, 'forge/build/reports/toolchain.json'), 'utf8'));
@@ -52,12 +62,24 @@ function gradle(extraArgs, label) {
   const jars = fs.readdirSync(libs).filter((f) => f.endsWith('.jar') && !f.endsWith('-sources.jar'));
   if (jars.length !== 1) throw new Error(`${label}: expected one jar in forge/build/devlibs, found ${jars.length}`);
   const jar = crypto.createHash('sha256').update(fs.readFileSync(path.join(libs, jars[0]))).digest('hex');
-  return { out, report, jar };
+  // the jar must hold compiled classes when the task builds the full tree (not for the resources-only T1 jar)
+  const lst = spawnSync('jar', ['tf', path.join(libs, jars[0])], { encoding: 'utf8', maxBuffer: 1 << 28 });
+  const hasClasses = lst.status === 0 && /\.class$/m.test(lst.stdout);
+  // any task other than T1 also hashes the one reobfuscated release jar in forge/build/libs
+  let relJar = null;
+  if (task !== 'T1') {
+    const rl = path.join(repoRoot, 'forge/build/libs');
+    const rj = fs.existsSync(rl) ? fs.readdirSync(rl).filter((f) => f.endsWith('.jar') && !/sources|dev|slim/.test(f)) : [];
+    if (rj.length !== 1) throw new Error(`${label}: expected one release jar in forge/build/libs, found ${rj.length}`);
+    relJar = crypto.createHash('sha256').update(fs.readFileSync(path.join(rl, rj[0]))).digest('hex');
+  }
+  return { out, report, jar, relJar, args: passed, hasClasses };
 }
 
 export function compare(a, b) {
   const p = [];
   if (a.jar !== b.jar) p.push('the built jar differs');
+  if (a.relJar !== b.relJar) p.push('the reobfuscated release jar differs');
   const rt = (x) => JSON.stringify((x.report.classpaths || {})['main.runtime']);
   if (rt(a) !== rt(b)) p.push('the resolved runtimeClasspath differs');
   // each run: the source-set classpath, ModDevGradle's legacy classpath, modules-only and additional runtime classpath,
@@ -81,6 +103,8 @@ function withModpackFile(content, fn) {
 
 const argv = process.argv.slice(2);
 const arg = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : null; };
+if (arg('--task')) TASK = arg('--task');
+if (!/^T\d+$/.test(TASK)) { console.error('--task must look like T1 or T18'); process.exit(2); }
 
 if (arg('--log-says-off')) {
   const log = fs.readFileSync(arg('--log-says-off'), 'utf8');
@@ -93,6 +117,7 @@ if (arg('--log-says-off')) {
   ], 2));
 } else if (argv.includes('--control')) {
   let cases;
+  let failed = false;
   const t = tmpDir('modpack-control');
   try {
     // fault 1: bibliocraft.modpack=true in a gradle.properties must fail part 1
@@ -104,15 +129,18 @@ if (arg('--log-says-off')) {
     if (JSON.stringify(a.report) .includes('apiguardian')) throw new Error(`${PLANT} is already on a classpath; pick another planted dependency`);
     const bad = withModpackFile(BAD_SAMPLE, () => gradle([`-P${PROP}=true`], 'bad sample'));
     const problems = compare(a, bad);
-    const f2 = problems.some((x) => x.includes('runtimeClasspath') || x.includes('run classpath')) && !problems.some((x) => x.includes('jar differs'));
+    const f2 = problems.some((x) => x.includes('runtimeClasspath') || x.includes('run classpath')) && !problems.includes('the built jar differs');
     const bad2 = withModpackFile(BAD_SAMPLE_ADDITIONAL, () => gradle([`-P${PROP}=true`], 'additionalRuntimeClasspath sample'));
     const p2 = compare(a, bad2);
-    console.log(`${p2.some((x) => x.includes('additionalRuntimeClasspath')) ? 'ok  ' : 'FAIL'} (extra guard, not counted) a dependency added to additionalRuntimeClasspath is caught: ${p2.join('; ') || 'nothing'}`);
-    if (!p2.some((x) => x.includes('additionalRuntimeClasspath'))) throw new Error('additionalRuntimeClasspath leak not caught');
+    const f3 = p2.some((x) => x.includes('additionalRuntimeClasspath'));
+    // f4: T1 keeps the resources-only argument list; any other task must have passed NO -x and built a jar with .class files
+    const t1 = gradleArgs('T1').join(' ');
+    const staticOk = t1.startsWith('--task T1 ') && t1.includes('-x :forge:compileJava') && t1.includes('-x :forge:reobfJar') && !gradleArgs('T18').includes('-x');
+    const f4 = TASK === 'T1' ? staticOk : staticOk && [a, bad, bad2].every((x) => x.args[1] === TASK && !x.args.includes('-x') && x.hasClasses && x.relJar);
     console.log(`(the planted dependency changed: ${problems.join('; ') || 'nothing'})`);
-    cases = [['bibliocraft.modpack=true in gradle.properties fails part 1', f1], ['a modpack.gradle that adds an implementation dependency fails part 2 (classpaths, not the jar)', f2]];
-  } catch (e) { console.log(`CONTROL FAILED ${e.message}`); process.exit(1); } finally { rmDir(t); }
-  process.exit(reportControl('check-modpack-isolation', cases, 2));
+    cases = [['bibliocraft.modpack=true in gradle.properties fails part 1', f1], ['a modpack.gradle that adds an implementation dependency fails part 2 (classpaths, not the jar)', f2], ['a modpack.gradle that adds to additionalRuntimeClasspath fails part 2', f3], [TASK === 'T1' ? '--task T1 builds the resources-only jar (compile and reobf excluded) and any other task builds nothing excluded' : `--task ${TASK}: the runs passed no -x, ran under that task and built jars holding .class files, the release jar included`, f4]];
+  } catch (e) { console.log(`CONTROL FAILED ${e.message}`); failed = true; } finally { rmDir(t); }
+  process.exit(failed ? 1 : reportControl('check-modpack-isolation', cases, 4));
 } else {
   const p1 = part1(gradlePropertiesFiles());
   if (p1.length) { console.log('MODPACK PART 1 FAILED\n' + p1.join('\n')); process.exit(1); }

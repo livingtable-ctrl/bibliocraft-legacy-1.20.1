@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repoRoot, reportControl, tmpDir, rmDir } from './lib.mjs';
+import { repoRoot, reportControl, tmpDir, rmDir, exitClean } from './lib.mjs';
 
 const RELEASE = 'https://api.github.com/repos/livingtable-ctrl/seamkit/releases/tags/v0.1.0%2B1.20.1';
 const NAMES = ['common', 'forge', 'fabric'].map((n) => `seamkit-${n}-0.1.0+1.20.1.jar`);
@@ -41,7 +41,7 @@ if (process.argv.includes('--control')) {
     buf[buf.length >> 1] ^= 1;
     fs.writeFileSync(path.join(t, NAMES[1]), buf);
     const tampered = compare(t, digests).length > 0;
-    process.exit(reportControl('check-libs', [['clean copy passes', clean], ['a jar with one byte changed is refused', tampered]]));
+    exitClean(t, reportControl('check-libs', [['clean copy passes', clean], ['a jar with one byte changed is refused', tampered]]));
   } finally { rmDir(t); }
 } else {
   try {

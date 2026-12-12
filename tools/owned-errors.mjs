@@ -71,14 +71,12 @@ if (argv.includes('--control')) {
   ].join('\n');
   const globs = ['forge/src/main/java/com/example/mine/**'];
   const r = count(log, globs);
-  const results = [['the planted owned error is reported', r.owned === 1], ['the planted foreign error is ignored', r.foreign === 1 && !r.files.has('forge/src/main/java/com/example/other/Foreign.java')]];
+  const guard = !compileRan('> Task :forge:compileJava UP-TO-DATE\nBUILD SUCCESSFUL') && !compileRan('') && compileRan(log);
+  const results = [['the planted owned error is reported', r.owned === 1], ['the planted foreign error is ignored', r.foreign === 1 && !r.files.has('forge/src/main/java/com/example/other/Foreign.java')], ['a log in which javac never ran is refused as UNKNOWN', guard]];
   let pass = 0;
   for (const [n, ok] of results) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${n}`); if (ok) pass++; }
-  const guard = !compileRan('> Task :forge:compileJava UP-TO-DATE\nBUILD SUCCESSFUL') && !compileRan('') && compileRan(log);
-  console.log(`${guard ? 'ok  ' : 'FAIL'} (extra guard, not counted) a log in which javac never ran is refused as UNKNOWN`);
-  if (!guard) process.exit(1);
-  console.log(pass === 2 ? 'CONTROL OK owned-errors 2/2' : `CONTROL FAILED owned-errors ${pass}/2`);
-  process.exit(pass === 2 ? 0 : 1);
+  console.log(pass === 3 ? 'CONTROL OK owned-errors 3/3' : `CONTROL FAILED owned-errors ${pass}/3`);
+  process.exit(pass === 3 ? 0 : 1);
 } else {
   const task = arg('--task');
   const logFile = arg('--log') || (task ? path.join(root, 'build', 'logs', `${task}-compileJava.log`) : null);

@@ -44,9 +44,9 @@ Scope: The branch-level checks on the joined work: clean `build`, the whole Game
   EXPECT: CONTROL OK server-boot
   EVIDENCE: pending
 
-- [ ] G8: a NeoForge 47.1.x dedicated server with the Forge jar boots to "Done" (load check only)
-  CHECK: node tools/infra/server-boot.mjs --task T18 --neoforge 47.1
-  EXPECT: SERVER BOOT OK neoforge 47.1
+- [ ] G8: a NeoForge 47.1.x dedicated server with the Forge jar boots to "Done" (load check only); the checker itself writes the real boot log, with any username or local path masked and none left, to the fixed path port/reports/integration/neoforge-47.1-boot.log, and the second command judges that saved copy; if the judge misses on the real log, T18 sends the coordinator an R18 request and never edits the checker
+  CHECK: node tools/infra/server-boot.mjs --task T18 --neoforge 47.1 && node tools/infra/server-boot.mjs --log port/reports/integration/neoforge-47.1-boot.log --neoforge 47.1
+  EXPECT: /SERVER BOOT OK neoforge 47\.1[\s\S]*SERVER BOOT OK neoforge 47\.1/
   EVIDENCE: pending
 
 - [ ] G9: GitHub Actions is green on the pushed HEAD, GameTest job included (read through the GitHub API; pushing needs the owner's own yes, R4)
@@ -54,12 +54,17 @@ Scope: The branch-level checks on the joined work: clean `build`, the whole Game
   EXPECT: /CI OK \d+\/\d+ checks, gametests passed/
   EVIDENCE: pending
 
-- [ ] G10: port/timelog/T18.md logs every work session of this task by rule id, minutes, sites and who did the edit
+- [ ] G10: the modpack hook stays isolated on the full compiled tree: with a sample forge/modpack.gradle present, the built dev jar and the reobfuscated release jar (sha256), the runtimeClasspath and the classpaths of the four non-modpack runs are identical with and without `-Pbibliocraft.modpack`, and the default build prints `modpack hook: off`; the control runs Gradle as T18 with nothing excluded, asserts the jars hold .class files, and the planted faults still fail
+  CHECK: node tools/infra/check-modpack-isolation.mjs --task T18 && node tools/infra/check-modpack-isolation.mjs --task T18 --control
+  EXPECT: /modpack hook: off[\s\S]*MODPACK HOOK ISOLATED jar, runtimeClasspath, 4 run classpaths[\s\S]*CONTROL OK check-modpack-isolation 4\/4/
+  EVIDENCE: pending
+
+- [ ] G11: port/timelog/T18.md logs every work session of this task by rule id, minutes, sites and who did the edit
   CHECK: node tools/port-helper/timelog/timelog.mjs check --task T18
   EXPECT: TIMELOG OK T18
   EVIDENCE: pending
 
-- [ ] G11: an Opus advisor reviewed this task's final diff and gate output: port/notes/T18/review.md names the reviewed commit (still HEAD for the owned paths), quotes the verdict, and every finding has a fix commit or an accepted ruling
+- [ ] G12: an Opus advisor reviewed this task's final diff and gate output: port/notes/T18/review.md names the reviewed commit (still HEAD for the owned paths), quotes the verdict, and every finding has a fix commit or an accepted ruling
   CHECK: node tools/infra/check-review.mjs --task T18 --owns-from port/tasks/T18-integration/GATES.md
   EXPECT: REVIEW OK T18
   EVIDENCE: pending
