@@ -1,0 +1,7 @@
+{
+  "_note": "Declared substitutions for ids that do not exist on 1.20.1 (ruling R5-13): the only way a reference to a missing minecraft: item or block is accepted. Applied to the expected side; the port must write exactly this.",
+  "substitutions": [
+    { "ruling": "R5-14", "op": "optional", "files": ["data/bibliocraft/tags/items/potion_shelf_potions.json"], "id": "minecraft:ominous_bottle", "why": "the tag keeps the entry as {\"id\":\"minecraft:ominous_bottle\",\"required\":false}; the item cannot exist on 1.20.1, so nothing a player sees changes" },
+    { "ruling": "R5-15", "op": "replace", "filesMatch": "^data/bibliocraft/recipes/wood/[a-z_]+/fancy_crafter\\.json$", "count": 11, "from": "minecraft:crafter", "to": "minecraft:dropper", "why": "owner, asked what should replace the Crafter on 1.20.1: \"Dropper (Recommended)\"; key C of the 11 fancy_crafter recipes, pattern, count and other keys unchanged" }
+  ]
+}

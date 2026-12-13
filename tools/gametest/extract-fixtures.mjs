@@ -202,6 +202,11 @@ export function build({ downloads, forgeJar, mc1201Jar }) {
   const g = findGradleJars({ forge: forgeJar, mc: mc1201Jar });
   if (!g.forge || !g.mc) throw new Error('the Forge 47.4.x universal jar or the Minecraft 1.20.1 jar was not found in the Gradle cache (use --forge-jar / --mc1201-jar)');
   const t = tags1201(tagMap, g, t121);
+  { // which minecraft: ids exist on 1.20.1: an item model per item, a blockstate file per block (client jar)
+    const mc = openZip(g.mc);
+    const names = (dir) => mc.names().filter((n) => n.startsWith(dir) && n.endsWith('.json') && !n.slice(dir.length).includes('/')).map((n) => `minecraft:${n.slice(dir.length, -5)}`).sort();
+    put('ids-1.20.1.json', { header: { source: 'Minecraft 1.20.1 client jar: assets/minecraft/models/item and assets/minecraft/blockstates', jars: [t.header[1]] }, items: names('assets/minecraft/models/item/'), blocks: names('assets/minecraft/blockstates/') });
+  }
   put('tags-1.20.1.json', { header: { source: 'Forge 47.4.x universal jar data/forge/tags and Minecraft 1.20.1 data/minecraft/tags, resolved through nested tags', jars: t.header }, tags: t.sets });
   return files;
 }

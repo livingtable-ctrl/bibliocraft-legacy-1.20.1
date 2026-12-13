@@ -174,6 +174,42 @@ function listFiles(dir, base = dir, out = []) {
   return out;
 }
 
+// ---- ids that do not exist on 1.20.1 (R5-13) ----------------------------------------------------------------------------
+// Every `minecraft:` item or block id a data file refers to (keys item, items, id, name, block, blocks and tag `values` entries; tag refs and `tag` keys are not ids)
+// must exist in the 1.20.1 client jar (fixtures/ids-1.20.1.json) unless it is a tag entry written `required:false`. substitutions.json is the only way around it.
+const SUBS = path.join(HERE, 'substitutions.json');
+let EXIST = null;
+const existing1201 = () => EXIST || (EXIST = (() => { const j = loadJson(path.join(FIX, 'ids-1.20.1.json')); return new Set([...j.items, ...j.blocks]); })());
+export function missingRefs(rel, json, exist = existing1201()) {
+  const out = [];
+  const walk = (v, k, optional) => {
+    if (typeof v === 'string') {
+      if (v.startsWith('minecraft:') && !optional && ['item', 'items', 'id', 'name', 'block', 'blocks', 'values'].includes(k) && !exist.has(v)) out.push(v);
+      return;
+    }
+    if (Array.isArray(v)) { v.forEach((x) => walk(x, k, optional)); return; }
+    if (v && typeof v === 'object') for (const [kk, x] of Object.entries(v)) walk(x, kk, optional || v.required === false);
+  };
+  walk(json, '', false);
+  return [...new Set(out)];
+}
+
+export function applySubstitutions(rel, json, subs = loadJson(SUBS).substitutions) {
+  let j = json;
+  for (const sub of subs) {
+    const hit = sub.files ? sub.files.includes(rel) : new RegExp(sub.filesMatch).test(rel);
+    if (!hit) continue;
+    if (sub.op === 'optional') {
+      const vals = Array.isArray(j.values) ? j.values : [];
+      j = { ...j, values: vals.map((x) => (x === sub.id ? { id: sub.id, required: false } : x)) };
+    } else if (sub.op === 'replace') {
+      const swap = (v) => (v === sub.from ? sub.to : Array.isArray(v) ? v.map(swap) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)])) : v);
+      j = swap(j);
+    }
+  }
+  return j;
+}
+
 export function expectedTree(up, tagMap, drops) {
   up.prefetch(GEN);
   const out = new Map(); // port-relative path -> { kind, value }
@@ -181,7 +217,7 @@ export function expectedTree(up, tagMap, drops) {
     const sub = rel.slice(GEN.length);
     if (drops.includes(sub)) continue;
     const dest = mapPath(sub);
-    if (sub.endsWith('.json') && sub.startsWith('data/')) out.set(dest, { json: datagenDefaults(dest, rewriteJson(JSON.parse(up.read(rel)), tagMap)) });
+    if (sub.endsWith('.json') && sub.startsWith('data/')) out.set(dest, { json: applySubstitutions(dest, datagenDefaults(dest, rewriteJson(JSON.parse(up.read(rel)), tagMap))) });
     else out.set(dest, { bytes: lf(up.buf(rel)) });
   }
   return out;
@@ -203,6 +239,8 @@ export function compare(dir, { subset = false, up = upstreamView(), tagMap = rea
     if (w.json) {
       let got;
       try { got = JSON.parse(raw.toString('utf8')); } catch { lines.push(`BAD-JSON ${p}`); continue; }
+      const miss = missingRefs(p, got);
+      if (miss.length) { lines.push(`UNAVAILABLE-ID ${p}: ${miss.slice(0, 3).join(', ')} does not exist on 1.20.1`); continue; }
       if (hasKey(got, 'components')) { lines.push(`LEFTOVER-COMPONENTS ${p}`); continue; } // a 1.21 data component left in 1.20.1 output: Forge 47 ignores it
       if (got && got.result && typeof got.result.nbt === 'string') { // SNBT form of exactly the declared dyed-colour nbt is the same value
         const m = /^\{display:\{color:(-?\d+)\}\}$/.exec(got.result.nbt.replace(/\s+/g, ''));
@@ -311,6 +349,9 @@ export function extraControls() {
     ['a result count of 1 written out', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.result && typeof j.result === 'object' && !('count' in j.result)) { j.result.count = 1; return true; } return false; }],
     ['a wrong sends_telemetry_event value', /^data\/bibliocraft\/advancements\/.+\.json$/, (j) => { j.sends_telemetry_event = true; return true; }],
     ['a wrong show_notification value', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.type === 'minecraft:crafting_shaped') { j.show_notification = false; return true; } return false; }],
+    ['minecraft:ominous_bottle written as a required tag entry', /^data\/bibliocraft\/tags\/items\/potion_shelf_potions\.json$/, (j) => { j.values = j.values.map((x) => (x && x.id === 'minecraft:ominous_bottle' ? x.id : x)); return true; }, 'UNAVAILABLE-ID'],
+    ['minecraft:crafter left in a fancy_crafter recipe', /^data\/bibliocraft\/recipes\/wood\/oak\/fancy_crafter\.json$/, (j) => { j.key.C.item = 'minecraft:crafter'; return true; }, 'UNAVAILABLE-ID'],
+    ['a fancy_crafter recipe with some other replacement than the dropper', /^data\/bibliocraft\/recipes\/wood\/oak\/fancy_crafter\.json$/, (j) => { j.key.C.item = 'minecraft:hopper'; return true; }],
     ['a neoforge: key left in a recipe', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { j['neoforge:conditions'] = [{ type: 'neoforge:mod_loaded', modid: 'x' }]; return true; }],
   ];
   for (const [name, re, mutate, prefix = ''] of shapes) {
@@ -358,6 +399,25 @@ export function goldenCases() {
 }
 
 // a shipped c: tag file that is empty must be refused
+// R5-13 to R5-15: a missing id is refused, the declared substitutions are the only way round, and the expected tree itself has none left
+export function missingIdCases() {
+  const exist = existing1201();
+  const subs = loadJson(SUBS).substitutions;
+  const tagRel = 'data/bibliocraft/tags/items/potion_shelf_potions.json';
+  const recRel = 'data/bibliocraft/recipes/wood/oak/fancy_crafter.json';
+  const rec = { type: 'minecraft:crafting_shaped', key: { C: { item: 'minecraft:crafter' } }, pattern: ['C'], result: { item: 'bibliocraft:fancy_crafter_oak' } };
+  const tag = { values: ['minecraft:potion', 'minecraft:ominous_bottle'] };
+  const tagSub = applySubstitutions(tagRel, JSON.parse(JSON.stringify(tag)));
+  const recSub = applySubstitutions(recRel, JSON.parse(JSON.stringify(rec)));
+  const want = expectedTree(upstreamView(), readTagMap(TAGMAP), loadJson(DROPS).drops);
+  const leftovers = [...want].filter(([k, v]) => v.json && missingRefs(k, v.json, exist).length);
+  return [
+    ['a required minecraft:ominous_bottle tag entry (R5-14)', missingRefs(tagRel, tag, exist).includes('minecraft:ominous_bottle') && missingRefs(tagRel, tagSub, exist).length === 0 && JSON.stringify(tagSub.values[1]) === '{"id":"minecraft:ominous_bottle","required":false}'],
+    ['minecraft:crafter in a fancy_crafter recipe without the substitution (R5-15)', missingRefs(recRel, rec, exist).includes('minecraft:crafter') && missingRefs(recRel, recSub, exist).length === 0 && recSub.key.C.item === 'minecraft:dropper' && recSub.pattern[0] === 'C' && applySubstitutions(recRel, rec, []).key.C.item === 'minecraft:crafter'],
+    ['the expected tree refers to no id missing on 1.20.1, and the substitution list hits exactly 11 recipe files and 1 tag', leftovers.length === 0 && [...want.keys()].filter((k) => new RegExp(subs[1].filesMatch).test(k)).length === 11 && want.get(tagRel).json.values.some((x) => x && x.id === 'minecraft:ominous_bottle' && x.required === false)],
+  ];
+}
+
 export function shippedEmptyCase() {
   const tm = readTagMap(TAGMAP), drops = loadJson(DROPS).drops;
   const name = Object.entries(tm.tags).find(([t, e]) => modeOf(e) !== 'mapped' && !t.startsWith('c:dyed/') && !t.includes('player_workstations') && t !== 'c:experience' && t !== 'c:tools')?.[0] || Object.keys(tm.tags).find((t) => modeOf(tm.tags[t]) === 'shipped');
@@ -371,7 +431,7 @@ export function shippedEmptyCase() {
   } finally { rmDir(root); }
 }
 
-export const allControlCases = () => [...controlCases(), ...extraControls(), ...goldenCases(), shippedEmptyCase()];
+export const allControlCases = () => [...controlCases(), ...extraControls(), ...goldenCases(), ...missingIdCases(), shippedEmptyCase()];
 
 function main() {
   const a = parseArgs(process.argv.slice(2), ['expect-generated-tags', 'expect-code-constants', 'compare', 'plant']);
