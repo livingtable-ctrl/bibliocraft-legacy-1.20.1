@@ -17,26 +17,40 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { emit, parseArgs, repoRoot, reportControl, rmDir, tmpDir, upstreamView } from './lib.mjs';
 import { codeConstants, generatedCTags } from './tagsrc.mjs';
+import { loadTagMap } from '../resources/resources.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TAGMAP = path.join(HERE, 'tag-map.json');
 const DROPS = path.join(HERE, 'generated-drops.json');
+const CONSTANTS = path.join(HERE, 'tag-constants.json');
 const FIX = path.join(HERE, '..', '..', 'gametest', 'fixtures');
 const GEN = 'src/main/generated/';
 
 const loadJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 
 // ---- tag map ------------------------------------------------------------------------------------------------------------
-export function checkMap({ tagMap = loadJson(TAGMAP), gen = generatedCTags(), consts = codeConstants(), expectTags, expectConsts, f121, f120 } = {}) {
+// tag-map.json is T4's format (loadTagMap): { tags: { "c:x": { target: "forge:x" } | { portShipped: true } } } with extra fields per entry:
+//   kind (item|fluid), parts (a port-shipped tag built from other tags and ids), equal (boolean), dropped_1_21_only (array), ruling {advisor, coordinator}.
+// Ruling R5-5: an entry is EQUAL when the 1.20.1 item set equals the 1.21.1 fixture set restricted to items that exist on 1.20.1 (existence read from the
+// Minecraft 1.20.1 data in the fixture, never hand-listed); the 1.21-only items that were dropped are listed per entry (dropped_1_21_only) and must match.
+// An entry that differs in an item that DOES exist on 1.20.1 is not equal and needs an advisor and a coordinator ruling.
+export const modeOf = (e) => (e.parts ? 'composite' : e.portShipped ? 'shipped' : 'mapped');
+const same = (x, y) => x.length === y.length && x.every((v, i) => v === y[i]);
+
+export function checkMap({ tagMap, constants, gen = generatedCTags(), consts = codeConstants(), expectTags, expectConsts, f121, f120 } = {}) {
   const lines = [];
+  if (!tagMap) {
+    try { loadTagMap(TAGMAP); } catch (e) { return { lines: [`TAG-MAP-FORMAT ${e.message}`], total: 0, done: 0, exact: 0, ruled: 0 }; }
+    tagMap = loadJson(TAGMAP);
+  }
+  constants ||= loadJson(CONSTANTS).constants;
   f121 ||= loadJson(path.join(FIX, 'tags-1.21.1.json')).tags;
   f120 ||= loadJson(path.join(FIX, 'tags-1.20.1.json')).tags;
   if (expectTags !== undefined && gen.length !== expectTags) lines.push(`COUNT generated c: tags measured ${gen.length}, expected ${expectTags}`);
   if (expectConsts !== undefined && consts.length !== expectConsts) lines.push(`COUNT Tags constants measured ${consts.length}, expected ${expectConsts}`);
-  const constMap = tagMap.constants || {};
-  for (const c of consts) if (!constMap[c]) lines.push(`UNMAPPED-CONSTANT ${c} has no entry in tag-map.json constants`);
-  for (const c of Object.keys(constMap)) if (!consts.includes(c)) lines.push(`STALE-CONSTANT ${c} is not a Tags constant of the upstream code`);
-  const need = new Set([...gen, ...consts.filter((c) => constMap[c]).map((c) => constMap[c])]);
+  for (const c of consts) if (!constants[c]) lines.push(`UNMAPPED-CONSTANT ${c} has no entry in tag-constants.json`);
+  for (const c of Object.keys(constants)) if (!consts.includes(c)) lines.push(`STALE-CONSTANT ${c} is not a Tags constant of the upstream code`);
+  const need = new Set([...gen, ...consts.filter((c) => constants[c]).map((c) => constants[c])]);
   const have = new Set(Object.keys(tagMap.tags || {}));
   for (const t of need) if (!have.has(t)) lines.push(`UNMAPPED-TAG ${t}`);
   for (const t of have) if (!need.has(t)) lines.push(`STALE-TAG ${t}`);
@@ -45,21 +59,25 @@ export function checkMap({ tagMap = loadJson(TAGMAP), gen = generatedCTags(), co
     const e = tagMap.tags[t];
     if (!e) continue;
     const a = f121[t], b = f120[t];
-    if (!['mapped', 'shipped', 'composite'].includes(e.mode)) { lines.push(`BAD-MODE ${t}: ${e.mode}`); continue; }
     if (!a || !b) { lines.push(`NO-FIXTURE ${t}`); continue; }
-    let equal, why;
-    if (b.shipped) { equal = b.dropped.length === 0; why = equal ? '' : `1.21-only items ${b.dropped.join(',')}`; if (e.mode !== 'shipped') lines.push(`MODE-MISMATCH ${t}`); }
-    else {
+    const mode = modeOf(e);
+    let real, dropped, why;
+    if (b.shipped) {
+      if (mode !== 'shipped') { lines.push(`MODE-MISMATCH ${t}`); continue; }
+      real = false; dropped = b.dropped; why = '';
+    } else {
       if (!b.present) { lines.push(`TARGET-MISSING ${t}: ${e.target || (e.parts || []).join(' ')} is not in the 1.20.1 data`); continue; }
-      equal = !b.missing_in_1201.length && !b.missing_not_in_1201.length && !b.extra_in_1201.length;
-      why = `missing(exist in 1.20.1) ${b.missing_in_1201.join(',') || '-'}; missing(1.21-only) ${b.missing_not_in_1201.join(',') || '-'}; extra ${b.extra_in_1201.join(',') || '-'}`;
+      real = b.missing_in_1201.length > 0 || b.extra_in_1201.length > 0;
+      dropped = b.missing_not_in_1201;
+      why = `missing(exist on 1.20.1) ${b.missing_in_1201.join(',') || '-'}; extra ${b.extra_in_1201.join(',') || '-'}`;
     }
     if (typeof e.equal !== 'boolean') { lines.push(`NO-EQUAL-FLAG ${t}: entry must record "equal": true|false`); continue; }
-    if (e.equal !== equal) { lines.push(`EQUAL-FLAG-WRONG ${t}: recorded ${e.equal}, measured ${equal} (${why})`); continue; }
-    if (equal) exact++;
+    if (e.equal !== !real) { lines.push(`EQUAL-FLAG-WRONG ${t}: recorded ${e.equal}, measured ${!real} (${why})`); continue; }
+    if (!Array.isArray(e.dropped_1_21_only) || !same([...e.dropped_1_21_only].sort(), [...dropped].sort())) { lines.push(`DROPPED-LIST-WRONG ${t}: recorded ${JSON.stringify(e.dropped_1_21_only)}, measured ${JSON.stringify(dropped)}`); continue; }
+    if (!real) exact++;
     else {
       const r = e.ruling || {};
-      if (!r.advisor || r.advisor.length < 10 || !r.coordinator || r.coordinator.length < 10) { lines.push(`NO-RULING ${t}: differs (${why}); needs "ruling": {"advisor","coordinator"}`); continue; }
+      if (!r.advisor || r.advisor.length < 10 || !r.coordinator || r.coordinator.length < 10) { lines.push(`NO-RULING ${t}: differs on 1.20.1 items (${why}); needs "ruling": {"advisor","coordinator"}`); continue; }
       ruled++;
     }
     done++;
@@ -85,7 +103,7 @@ export function rewriteJson(v, tagMap, key = '') {
     const m = /^(#?)(c:[a-z0-9_/]+)$/.exec(s);
     if (!m) return s;
     const e = tagMap.tags[m[2]];
-    return e && e.mode === 'mapped' ? `${m[1]}${e.target}` : s;
+    return e && modeOf(e) === 'mapped' ? `${m[1]}${e.target}` : s;
   };
   if (Array.isArray(v)) return v.map((x) => rewriteJson(x, tagMap, key));
   if (typeof v === 'string') {
@@ -136,7 +154,7 @@ export function compare(dir, { subset = false, up = upstreamView(), tagMap = loa
   const lines = [];
   const want = expectedTree(up, tagMap, drops);
   const have = new Set(listFiles(dir));
-  const shipped = new Set(Object.entries(tagMap.tags).filter(([, e]) => e.mode === 'shipped' || e.mode === 'composite').map(([t]) => t.slice(2)));
+  const shipped = new Set(Object.entries(tagMap.tags).filter(([, e]) => modeOf(e) !== 'mapped').map(([t]) => t.slice(2)));
   let ok = 0;
   const cat = (p) => (/^data\/[^/]+\/([^/]+)/.exec(p) || [, p.split('/')[0]])[1];
   const cw = new Map(), ch = new Map();
@@ -204,23 +222,71 @@ export function plant(dir) {
   } finally { rmDir(root); }
 }
 
+const loadMapInputs = () => ({ tagMap: loadJson(TAGMAP), f121: loadJson(path.join(FIX, 'tags-1.21.1.json')).tags, f120: loadJson(path.join(FIX, 'tags-1.20.1.json')).tags });
+
 export function controlCases() {
   const cases = [];
   const p = plant(null);
   cases.push(['a changed blockstate variant', p.clean && p.caught >= 1]);
-  const map = loadJson(TAGMAP);
-  const f121 = loadJson(path.join(FIX, 'tags-1.21.1.json')).tags, f120 = loadJson(path.join(FIX, 'tags-1.20.1.json')).tags;
-  const clean = checkMap({ tagMap: map, f121, f120 });
-  const broken = JSON.parse(JSON.stringify(map));
+  const m = loadMapInputs();
+  const clean = checkMap(m);
+  const broken = JSON.parse(JSON.stringify(m.tagMap));
   delete broken.tags['c:ingots/iron'];
-  const bad = checkMap({ tagMap: broken, f121, f120 });
+  const bad = checkMap({ ...m, tagMap: broken });
   cases.push(['an unmapped c: tag', bad.lines.some((l) => l.startsWith('UNMAPPED-TAG c:ingots/iron')) && !clean.lines.some((l) => l.startsWith('UNMAPPED'))]);
   return cases;
 }
 
+// Extra controls (printed on their own labelled lines, not counted in the eleven of selftest --control)
+export function extraControls() {
+  const out = [];
+  const m = loadMapInputs();
+  // R5-5: a planted entry that differs in an item that DOES exist on 1.20.1 is caught; the 1.21-only drop alone is not a difference
+  const f120 = JSON.parse(JSON.stringify(m.f120));
+  f120['c:ingots/iron'].values = [];
+  f120['c:ingots/iron'].missing_in_1201 = ['minecraft:iron_ingot'];
+  const r = checkMap({ ...m, f120 });
+  out.push(['a planted tag entry that differs in an item that exists on 1.20.1', r.lines.some((l) => l.startsWith('EQUAL-FLAG-WRONG c:ingots/iron'))]);
+  const noDrop = JSON.parse(JSON.stringify(m.tagMap));
+  noDrop.tags['c:tools'].dropped_1_21_only = [];
+  out.push(['a dropped 1.21-only item that is not listed', checkMap({ ...m, tagMap: noDrop }).lines.some((l) => l.startsWith('DROPPED-LIST-WRONG c:tools'))]);
+  // the declared rewrites: each 1.21 shape left in the port tree is a mismatch
+  const up = upstreamView();
+  const tm = loadJson(TAGMAP), drops = loadJson(DROPS).drops;
+  const want = expectedTree(up, tm, drops);
+  const first = (re) => [...want.keys()].find((k) => re.test(k));
+  const shapes = [
+    ['a recipe result left as id', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.result && j.result.item) { j.result = { id: j.result.item, count: j.result.count }; return true; } return false; }],
+    ['an advancement item predicate left as a string', /^data\/bibliocraft\/advancements\/.+\.json$/, (j) => { const c = Object.values(j.criteria || {})[0]; const it = c && c.conditions && c.conditions.items && c.conditions.items[0]; if (it && Array.isArray(it.items)) { it.items = it.items[0]; return true; } return false; }],
+    ['a neoforge: key left in a recipe', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { j['neoforge:conditions'] = [{ type: 'neoforge:mod_loaded', modid: 'x' }]; return true; }],
+  ];
+  for (const [name, re, mutate] of shapes) {
+    let caught = false;
+    const root = tmpDir('t6-shape');
+    try {
+      const rel = [...want.keys()].find((k) => re.test(k) && (() => { const j = JSON.parse(JSON.stringify(want.get(k).json)); return mutate(j); })());
+      if (rel) {
+        const j = JSON.parse(JSON.stringify(want.get(rel).json));
+        mutate(j);
+        fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+        fs.writeFileSync(path.join(root, rel), JSON.stringify(j));
+        caught = compare(root, { subset: true, up, tagMap: tm, drops }).lines.some((l) => l.includes(rel));
+      }
+    } finally { rmDir(root); }
+    out.push([name, caught]);
+  }
+  void first;
+  return out;
+}
+
 function main() {
   const a = parseArgs(process.argv.slice(2), ['expect-generated-tags', 'expect-code-constants', 'compare', 'plant']);
-  if (a.flags.has('control')) return reportControl('generated', controlCases());
+  if (a.flags.has('control')) {
+    const rc = reportControl('generated', controlCases());
+    let extra = 0;
+    for (const [n, ok] of extraControls()) { console.log(`${ok ? 'ok  ' : 'FAIL'} extra control: ${n}`); if (!ok) extra++; }
+    return rc || (extra ? 1 : 0);
+  }
   if (a.flags.has('check-map')) {
     const r = checkMap({ expectTags: a.vals['expect-generated-tags'] !== undefined ? Number(a.vals['expect-generated-tags']) : undefined, expectConsts: a.vals['expect-code-constants'] !== undefined ? Number(a.vals['expect-code-constants']) : undefined });
     return emit(r.lines, r.lines.length === 0 && r.done === r.total, `TAG MAP COMPLETE ${r.done}/${r.total}, ${r.exact} exact, ${r.ruled} ruled`, 'TAG MAP');

@@ -150,20 +150,22 @@ export function findGradleJars(opts = {}) {
   return { forge, mc };
 }
 
+export const modeOf = (e) => (e.parts ? 'composite' : e.portShipped ? 'shipped' : 'mapped');
+
 export function tags1201(tagMap, jars, t121) {
   const forge = openZip(jars.forge), mc = openZip(jars.mc);
   const items = collectTags([forge, mc], 'items');
   const exists = new Set(mc.names().filter((n) => /^assets\/minecraft\/models\/item\/[^/]+\.json$/.test(n)).map((n) => `minecraft:${n.slice('assets/minecraft/models/item/'.length, -5)}`));
   const out = {};
   for (const [name, e] of Object.entries(tagMap.tags)) {
-    if (e.mode === 'shipped') {
+    if (modeOf(e) === 'shipped') {
       // the port ships the tag itself: 1.21.1's contents, limited to items that exist on 1.20.1 (an item model exists for every item)
       const vals = t121[name].values;
       out[name] = { shipped: true, values: t121[name].kind === 'item' ? vals.filter((v) => exists.has(v)) : vals, dropped: t121[name].kind === 'item' ? vals.filter((v) => !exists.has(v)) : [] };
       continue;
     }
     const src = e.kind === 'fluid' ? collectTags([forge, mc], 'fluids') : items;
-    const parts = e.mode === 'composite' ? e.parts : [`#${e.target}`];
+    const parts = e.parts ? e.parts : [`#${e.target}`];
     const vals = new Set();
     let present = true;
     for (const part of parts) {
@@ -172,7 +174,7 @@ export function tags1201(tagMap, jars, t121) {
     const values = [...vals].sort();
     const want = t121[name].values;
     const missing = want.filter((v) => !vals.has(v));
-    out[name] = { target: e.target || null, parts: e.mode === 'composite' ? parts : undefined, present, values, missing_in_1201: missing.filter((v) => exists.has(v)), missing_not_in_1201: missing.filter((v) => !exists.has(v)), extra_in_1201: values.filter((v) => !want.includes(v)) };
+    out[name] = { target: e.target || null, parts: e.parts ? parts : undefined, present, values, missing_in_1201: missing.filter((v) => exists.has(v)), missing_not_in_1201: missing.filter((v) => !exists.has(v)), extra_in_1201: values.filter((v) => !want.includes(v)) };
   }
   const idOf = (j, coordinate) => ({ coordinate, sha256: sha256(fs.readFileSync(j)) });
   return { sets: out, header: [idOf(jars.forge, `net.minecraftforge:forge:${/forge-(1\.20\.1-47\.4\.\d+)-universal/.exec(jars.forge)[1]}:universal`), idOf(jars.mc, 'minecraft:client:1.20.1 (data/minecraft/tags, item models)')] };
