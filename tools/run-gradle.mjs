@@ -1,5 +1,7 @@
 // Every Gradle run of this repository goes through this script (plan section 6, R8, R10).
-//   node tools/run-gradle.mjs --task T<n> [--chat <text>] [--peak-mb N] [--clear-modpack-env] <gradle args...>
+//   node tools/run-gradle.mjs --task T<n> [--chat <text>] [--peak-mb N] [--clear-modpack-env] [--quiet] <gradle args...>
+//   --quiet: Gradle's own output goes ONLY to the log file; stdout carries run-gradle's own lines (and a refusal or watchdog message on stderr). A tolerated-errors compile
+//   prints thousands of javac errors, which the gate checker cuts off at 1 MiB. The exit code is the same with and without it.
 //   node tools/run-gradle.mjs --control            planted-fault control for the claim and RAM refusals
 //   node tools/run-gradle.mjs --control-release    planted-fault control for the release-build helpers
 // It refuses to start unless coordination/gradle-claim.md names this chat and free RAM allows the job, runs the
@@ -149,7 +151,7 @@ function killTree(pid) {
 }
 
 async function run(opts) {
-  const { task, chat, peakMb, peakMeasured, clearModpackEnv, gradleArgs, env, allowFail, claim: extraClaim } = opts;
+  const { task, chat, peakMb, peakMeasured, clearModpackEnv, gradleArgs, env, allowFail, claim: extraClaim, quiet } = opts;
   // a log of an earlier run must never be read as this run's, also when this run is refused below (claim, RAM)
   const logFile = path.join(repoRoot, 'build', 'logs', `${task}-${gradleTaskName(gradleArgs)}.log`);
   fs.rmSync(logFile, { force: true });
@@ -181,8 +183,14 @@ async function run(opts) {
       killTree(child.pid);
     }
   }, 5000);
-  child.stdout.on('data', (d) => { process.stdout.write(d); log.write(d); });
-  child.stderr.on('data', (d) => { process.stderr.write(d); log.write(d); });
+  child.stdout.on('data', (d) => {
+    if (!quiet) process.stdout.write(d); // cond:quiet-out
+    log.write(d);
+  });
+  child.stderr.on('data', (d) => {
+    if (!quiet) process.stderr.write(d); // cond:quiet-err
+    log.write(d);
+  });
   const code = await new Promise((resolve) => child.on('close', resolve));
   clearInterval(watch);
   peak = Math.max(peak, 0);
@@ -194,13 +202,14 @@ async function run(opts) {
 }
 
 function parse(argv) {
-  const o = { task: null, chat: null, peakMb: DEFAULT_ESTIMATE_MB, peakMeasured: false, clearModpackEnv: false, allowFail: false, claim: null, gradleArgs: [], mode: 'run' };
+  const o = { task: null, chat: null, peakMb: DEFAULT_ESTIMATE_MB, peakMeasured: false, clearModpackEnv: false, allowFail: false, quiet: false, claim: null, gradleArgs: [], mode: 'run' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--task') o.task = argv[++i];
     else if (a === '--chat') o.chat = argv[++i];
     else if (a === '--peak-mb') { o.peakMb = Number(argv[++i]); o.peakMeasured = true; }
     else if (a === '--allow-fail') o.allowFail = true;
+    else if (a === '--quiet') o.quiet = true;
     else if (a === '--claim') o.claim = argv[++i];
     else if (a === '--clear-modpack-env') o.clearModpackEnv = true;
     else if (a === '--test-overrides') o.testOverrides = true;
@@ -219,8 +228,8 @@ const HELD = (name, id) => `**GRADLE: HELD by ${name} (${id}) from 2026-01-01 00
 // the refusals are exercised through the real command line with a stub Gradle: a refusal must exit 3 or 4 and the stub must not run
 function stubGradle(dir) {
   const stub = path.join(dir, process.platform === 'win32' ? 'stub-gradle.cmd' : 'stub-gradle.sh');
-  if (process.platform === 'win32') fs.writeFileSync(stub, '@echo off\r\necho STUB-RAN\r\n');
-  else { fs.writeFileSync(stub, '#!/bin/sh\necho STUB-RAN\n'); fs.chmodSync(stub, 0o755); }
+  if (process.platform === 'win32') fs.writeFileSync(stub, '@echo off\r\necho STUB-RAN\r\necho STUB-ERR 1>&2\r\n');
+  else { fs.writeFileSync(stub, '#!/bin/sh\necho STUB-RAN\necho STUB-ERR >&2\n'); fs.chmodSync(stub, 0o755); }
   return stub;
 }
 function cliRun(stub, claims, freeMb, extra = [], chat = 'Bibliocraft T1', overrides = true) {
@@ -274,10 +283,15 @@ function controlClaimRam() {
     // the log name follows the Gradle task, also after an option that takes a value (Gradle's own deprecation hint adds --warning-mode all)
     const names = [['--warning-mode', 'all', ':forge:compileJava'], ['--priority', 'low', ':forge:runClient'], ['--include-build', '../x', ':forge:build'], ['--project-cache-dir', 'c', ':forge:build'], ['--dependency-verification', 'off', ':forge:build'], ['--console', 'plain', ':forge:build'], ['-F', 'lenient', ':forge:build'], ['-P', 'x=y', ':forge:build'], ['-D', 'a=b', ':forge:build'], ['--update-locks', 'g:a', ':forge:build']].map((a) => gradleTaskName(a));
     rec('starts when its own chat holds the claim and RAM is enough, a log of an earlier run is replaced (never read as this run\'s), and the log name is the Gradle task also after --warning-mode, --priority, --include-build, --project-cache-dir, --dependency-verification and --console', own.status === 0 && own.text.includes('STUB-RAN') && staleGone && names.join(',') === 'compileJava,runClient,build,build,build,build,build,build,build,build');
+    // --quiet: Gradle's stdout and stderr go only to the log, run-gradle's own summary line stays on stdout, the exit code is the same; without it the output is echoed
+    const loud = cliRun(stub, claims, 30000);
+    const quiet = cliRun(stub, claims, 30000, ['--quiet']);
+    const quietLog = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : '';
+    rec('--quiet keeps Gradle\'s stdout and stderr out of run-gradle\'s own output while the log file still holds both, the summary line `run-gradle: exit 0, peak ..., log ...` is printed and the exit code is unchanged; without it the output is echoed', loud.text.includes('STUB-RAN') && loud.text.includes('STUB-ERR') && quiet.status === loud.status && !quiet.text.includes('STUB-RAN') && !quiet.text.includes('STUB-ERR') && /run-gradle: exit 0, peak process-tree RSS \d+ MB, log /.test(quiet.text) && quietLog.includes('STUB-RAN') && quietLog.includes('STUB-ERR'));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(logPath, { force: true }); }
   for (const r of results) console.log(r);
-  console.log(pass === 4 ? 'CONTROL OK run-gradle 4/4' : `CONTROL FAILED run-gradle ${pass}/4`);
-  return pass === 4 ? 0 : 1;
+  console.log(pass === 5 ? 'CONTROL OK run-gradle 5/5' : `CONTROL FAILED run-gradle ${pass}/5`);
+  return pass === 5 ? 0 : 1;
 }
 
 async function controlRelease() {
