@@ -53,7 +53,8 @@ export function untrusted(log) {
   if (/only showing the first \d+ errors?/.test(log)) return 'javac truncated its error list (only showing the first N errors); raise -Xmaxerrs';
   const { owned, foreign } = count(log, ['**']);
   // one log can hold several compile tasks (api, main, data, test), each with its own `N errors` line: they are added up
-  const sums = [...log.matchAll(/^(\d+) errors?\s*$/gm)].map((m) => Number(m[1]));
+  // javac writes a count of 1000 or more with the locale's thousands separator ("1,680 errors"): read it as 1680
+  const sums = [...log.matchAll(/^(\d{1,3}(?:,\d{3})+|\d+) errors?\s*$/gm)].map((m) => Number(m[1].replace(/,/g, '')));
   const total = sums.reduce((a, b) => a + b, 0);
   const parsed = owned + foreign;
   if (sums.length && total !== parsed) return `javac reports ${total} errors (${sums.join(' + ')}) but ${parsed} were parsed`;
@@ -115,17 +116,21 @@ if (argv.includes('--control')) {
       cli('> Task :forge:compileJava\nAn exception has occurred in the compiler (17.0.1). Please file a bug'),
       cli('> Task :forge:compileJava\nBUILD SUCCESSFUL', '--max', 'abc'),
     ];
+    // a count of 1000 or more is printed with a thousands separator: 1,001 parsed errors (one owned) against "1,001 errors" must report the owned error, not read as UNKNOWN
+    const big = [log.split('\n')[0], ...Array.from({ length: 1000 }, (_, i) => `${root}/forge/src/main/java/com/example/other/F${i}.java:1: error: cannot find symbol`), `${root}/forge/src/main/java/com/example/mine/Owned.java:10: error: cannot find symbol`, '1,001 errors'].join('\n');
+    const thousands = cli(big);
     const expectedStatus = [3, 3, 3, 3, 3, 2, 3, 3, 3, 2];
     results = [
       ['the planted owned error is reported (exit 1, 1 owned), and in a two-task log (compileApiJava 1 error + compileJava 2 errors) the owned errors of both tasks are counted against the sum of their summaries', run.status === 1 && run.text.includes('OWNED ERRORS 1 (foreign errors ignored: 1)') && two.status === 1 && two.text.includes('OWNED ERRORS 2 (foreign errors ignored: 1)')],
+      ['a javac count with a thousands separator ("1,001 errors") is read as 1001: the owned error among 1001 is reported (exit 1, 1 owned, 1000 foreign) instead of UNKNOWN', thousands.status === 1 && thousands.text.includes('OWNED ERRORS 1 (foreign errors ignored: 1000)')],
       ['the planted foreign error is ignored', run.text.includes('forge/src/main/java/com/example/mine/Owned.java') && !run.text.includes('Foreign.java')],
       ['a log it cannot trust is refused: compile skipped, an empty log, an error line javac counts but the parser cannot read, a summary that disagrees, a truncated list, a compileJava that FAILED with no javac summary (dependency or toolchain failure), a javac crash (exit 3 each), and a non-numeric --max (exit 2)', untrustedCases.every((c, i) => c.status === expectedStatus[i] && !c.text.includes('OWNED ERRORS 0'))],
     ];
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   let pass = 0;
   for (const [n, ok] of results) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${n}`); if (ok) pass++; }
-  console.log(pass === 3 ? 'CONTROL OK owned-errors 3/3' : `CONTROL FAILED owned-errors ${pass}/3`);
-  process.exit(pass === 3 ? 0 : 1);
+  console.log(pass === 4 ? 'CONTROL OK owned-errors 4/4' : `CONTROL FAILED owned-errors ${pass}/4`);
+  process.exit(pass === 4 ? 0 : 1);
 } else {
   const task = arg('--task');
   const logFile = arg('--log') || (task ? path.join(root, 'build', 'logs', `${task}-compileJava.log`) : null);

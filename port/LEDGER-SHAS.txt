@@ -1,4 +1,4 @@
-ff699cf57618c82aa910c25ffe2568312d3e75bae0708d78a7966673b79f2644  tasks/T1-bootstrap/GATES.md
+d9a7319e88b73c014e409dc92413a31bbfebcafe8bc176d0550739624be9cba8  tasks/T1-bootstrap/GATES.md
 5e99cd3c643b3c3f6f7aab2954e2a89232b7057b7a56a0ae95e256fdc50fdbd6  tasks/T2-rewrite-imports/GATES.md
 ac772bf62f0397ab79ffb762ebdd913d1c2536d9629ad9f4b6bd9e3a58e118be  tasks/T3-override-lint/GATES.md
 e078f739c52ea4369968a4fe2e400e637ef635fd8dec3a144dbd7009d1f7e260  tasks/T4-resource-script/GATES.md

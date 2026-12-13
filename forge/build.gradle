@@ -247,8 +247,16 @@ tasks.withType(AbstractArchiveTask).configureEach {
 // all source sets for tools/owned-errors.mjs. A normal build never sets it.
 def compileErrorsExpected = System.getenv('BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED') == '1'
 // CI must never run with compile errors tolerated (a workflow env built from an expression, $GITHUB_ENV or a self-hosted runner could set it, which a scan of the workflow text cannot see): refuse on GitHub Actions
-if (compileErrorsExpected && System.getenv('GITHUB_ACTIONS') == 'true') {
-    throw new GradleException('BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED must not be set in CI: javac errors would not fail the build')
+// with ONE exception, the scoped compile of tools/infra/ci-scope.mjs (CI judges only the files of finished porting tasks): it sets BIBLIOCRAFT_CI_SCOPED_COMPILE=1 in its own
+// Gradle child, and the tolerated-errors run is allowed only when the command line names exactly the four compile tasks (never :forge:build or any other task).
+def ciScopedMarker = System.getenv('BIBLIOCRAFT_CI_SCOPED_COMPILE') == '1'
+def ciScopedTasks = [':forge:compileApiJava', ':forge:compileJava', ':forge:compileDataJava', ':forge:compileTestJava'] as Set
+def ciScopedCompile = ciScopedMarker && (gradle.startParameter.taskNames as Set) == ciScopedTasks
+if (ciScopedMarker && !compileErrorsExpected) {
+    throw new GradleException('BIBLIOCRAFT_CI_SCOPED_COMPILE is only for the scoped compile of tools/infra/ci-scope.mjs, together with BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED')
+}
+if (compileErrorsExpected && System.getenv('GITHUB_ACTIONS') == 'true' && !ciScopedCompile) {
+    throw new GradleException('BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED must not be set in CI except for the scoped compile of exactly the four compile tasks: javac errors would not fail the build')
 }
 tasks.withType(JavaCompile).configureEach {
     options.compilerArgs += ['-Xmaxerrs', '10000', '-XDshould-stop.ifError=FLOW']

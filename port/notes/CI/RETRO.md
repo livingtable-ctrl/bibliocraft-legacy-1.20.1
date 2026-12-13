@@ -1,0 +1,6 @@
+- Read a workflow step's role from its run: lines only, never name:, env: or with:; and take run: only at the step's own key indent.
+- `git log --diff-filter=A` needs --full-history, or a merge resolution that drops the file hides the commit that added it.
+- javac prints counts of 1000 or more with a thousands separator; a parser must read `1,680 errors`.
+- With the tolerated-errors env, Gradle labels compile tasks UP-TO-DATE although they ran; check the label list against a measured run.
+- A shell-spawned repo path with a space needs quoting on Windows; send stdout and stderr to one file, not two pipes.
+- Run any gate-text proposal through apply-edits from the project root until DRY RUN OK; the format is exact.

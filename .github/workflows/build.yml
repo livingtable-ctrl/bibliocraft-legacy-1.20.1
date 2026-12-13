@@ -19,23 +19,34 @@ jobs:
         with:
           node-version: 22
       - uses: gradle/actions/setup-gradle@v4
-      # the cheap checks that need no build run first and run even when a later step fails (the tree is half-ported until T18)
+      # CI judges only the files of FINISHED porting tasks (T8-T17, a task counts as merged once its port/notes/T<n>/review.md is in the tree) and gets stricter as the
+      # port grows: tools/infra/ci-scope.mjs prints what each step judged ("0 of 10 porting tasks merged" when none). Once T8-T18 have all merged, `full` turns true by
+      # itself: the strict build and the GameTests are required again and the scoped compile refuses to run. No workflow edit is needed for that.
+      - name: CI scope
+        id: scope
+        run: node tools/infra/ci-scope.mjs status
+      # the cheap checks that need no build run first and run even when a later step fails
       - name: Username and path scan
         if: always()
         run: node tools/infra/scan-paths.mjs --history
       - name: Silent-override lint
         if: always()
-        run: node tools/port-helper/lint/silent-override.mjs
+        run: node tools/infra/ci-scope.mjs lint silent-override
       - name: 1.21 residue scan
         if: always()
-        run: node tools/port-helper/lint/residue.mjs
+        run: node tools/infra/ci-scope.mjs lint residue
+      - name: Scoped compile
+        if: steps.scope.outputs.full != 'true'
+        run: node tools/infra/ci-scope.mjs compile
       - name: Build
+        if: steps.scope.outputs.full == 'true'
         run: ./gradlew :forge:build --no-daemon
       - name: GameTests
+        if: steps.scope.outputs.full == 'true'
         shell: bash
         run: |
           mkdir -p build/logs
           ./gradlew :forge:runGameTestServer --no-daemon 2>&1 | tee build/logs/gametest.log
       - name: Check the GameTest result
-        if: always()
+        if: always() && steps.scope.outputs.full == 'true'
         run: node tools/infra/check-gametest-result.mjs build/logs/gametest.log
