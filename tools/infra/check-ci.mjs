@@ -6,11 +6,16 @@
 // block scalars (run: |) every line is a whole-line comment, \`key:\` or \`key: value\` or \`- value\` with even indentation and exactly one space after
 // the dash, and a value never starts with ! & * ? " ' { [ % @ or a backtick (except the on: list). Every refusal is one line marked \`// cond:<name>\`;
 // --control plants each of them and tools/infra/mutation-sweep.mjs removes them one at a time (each mutant must make the control fail).
+// Every required step (build, GameTests, result check, the three Node-check steps) is also refused if its command lines have a `||` anywhere, end in
+// `exit 0` (with or without `;` or a comment) or a lone `exit`, or turn errexit off (`set +e`, `set +ex`, `set +o errexit`), and any pipe in them needs pipefail.
 // It guards against MISTAKES, not deliberate evasion (R23). ACCEPTED BY DESIGN (Info; re-read whenever this checker changes):
 //  - YAML tags and anchors after an extra-space dash (`-   !!str if: false`, `-   &a ...`): crafted input (the extra space is refused anyway);
 //  - a decoy copy of the steps inside a block-scalar body, and Java 17 present only inside a scalar;
 //  - key case and duplicate keys (`If:`, `Continue-On-Error:`, a duplicate `run:`, `on:`, `push:`, `jobs:` or job id): GitHub most likely rejects these loudly;
 //  - `run: echo tools/infra/scan-paths.mjs` counted as the path scan, and `set +o pipefail` after `shell: bash`: both need deliberate disabling;
+//  - a required-step fallback that needs deliberate crafting (`||` split over a line continuation, `exit 0` hidden in an alias or a sourced script,
+//    `if ! ./gradlew ...; then` around the command, Gradle --dry-run or -m, a required command replaced by `true # ...` or kept only inside an echo:
+//    this applies to all six required steps);
 //  - two text-only narrowings against the committed checker: a `# java-version: 21` comment and `run: echo java-version: 21` pass; neither changes the Java used.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -120,6 +125,9 @@ function switchedOff(lines, allowAlways) {
   return out;
 }
 
+// the command lines of a step (not its keys, not the block-scalar opener)
+function runLines(step) { return step.code.split('\n').filter((l) => !BLOCK_START.test(l) && !/^\s*(?:-\s+)?(name|shell|if|continue-on-error|uses|with):/.test(l)); }
+
 // does this step pipe (a single |, not ||, not the block-scalar indicator) without pipefail set before the pipe? `shell: bash` counts only at the step's own key indent
 function pipeWithoutPipefail(step) {
   const lines = step.code.split('\n');
@@ -154,6 +162,12 @@ export function validate(raw) {
   // a piped GameTest run must fail on Gradle's own exit code (pipefail), not the pipe's last command: `shell: bash` at the step's key indent (adds -eo pipefail)
   // or set -o pipefail before the pipe, judged on EVERY step that runs it (not another step, not a comment)
   for (const st of gts) if (pipeWithoutPipefail(st)) p.push('the piped GameTest run has no pipefail (use `shell: bash` in that step)'); // cond:pipefail
+  // every required step: no shell trick that makes it exit 0 whatever happens, and a pipe in it needs pipefail like the GameTest step
+  const required = [/runGameTestServer/, /check-gametest-result\.mjs/, /:forge:build/, /silent-override\.mjs/, /residue\.mjs/, /scan-paths\.mjs/].flatMap((re) => matching(re));
+  for (const st of required) { const rl = runLines(st); if (rl.some((l) => /\|\|/.test(l.replace(/\$\{\{[^}]*\}\}/g, 'X')))) p.push(`a required step has a || fallback (${st.code.split('\n')[0].trim().slice(0, 40)})`); } // cond:or-fallback
+  for (const st of required) { const rl = runLines(st); if (rl.some((l) => /(?:;|&&)\s*exit\s+0\s*;?\s*(?:#.*)?$/.test(l) || /^\s*(?:-\s+)?(?:run:\s*)?exit(?:\s+0)?\s*(?:[;&#]|$)/.test(l))) p.push(`a required step ends in exit 0 (${st.code.split('\n')[0].trim().slice(0, 40)})`); } // cond:exit0
+  for (const st of required) { const rl = runLines(st); if (rl.some((l) => /\bset\s+(?:\+[a-z]*e[a-z]*\b|\+o\s+errexit\b)/.test(l))) p.push(`a required step turns errexit off with set +e (${st.code.split('\n')[0].trim().slice(0, 40)})`); } // cond:set-e
+  for (const st of required.filter((x) => !gts.includes(x))) if (pipeWithoutPipefail(st)) p.push(`a piped required step has no pipefail (use \`shell: bash\` in that step): ${st.code.split('\n')[0].trim().slice(0, 40)}`); // cond:pipefail-all
   const rss = matching(/check-gametest-result\.mjs/);
   if (!rss.length) p.push('the GameTest result is not checked'); // cond:no-result
   for (const rs of rss) {
@@ -243,6 +257,26 @@ if (process.argv.includes('--control')) {
   add('step-off', sub(BUILD, `${BUILD}        continue-on-error: 'true'\n`), 'a value starts with');
   add('step-off', sub(GT, `${GT}        if: \${{ !true }}\n`), 'is switched off or allowed');
   add('step-off', sub(`${RS}        if: always()\n`, `${RS}        if: always() && false\n`), 'is switched off or allowed');
+  // shell tricks that make a required step pass whatever happens
+  const endOfLine = (needle, tail) => { const i = good.indexOf(needle); const e = good.indexOf('\n', i); return good.slice(0, e) + tail + good.slice(e); };
+  const SHELLED = [[':forge:build', 'Build'], ['silent-override.mjs', 'silent-override'], ['residue.mjs', 'residue'], ['scan-paths.mjs --history', 'path scan'], ['check-gametest-result.mjs build/logs/gametest.log', 'result check'], ['runGameTestServer --no-daemon 2>&1 | tee build/logs/gametest.log', 'GameTests']];
+  for (const [needle] of SHELLED) {
+    for (const tail of [' || true', ' || echo skipped', ' || :']) add('or-fallback', endOfLine(needle, tail), 'has a || fallback');
+    add('exit0', endOfLine(needle, '; exit 0'), 'ends in exit 0');
+    add('exit0', endOfLine(needle, ' && exit 0'), 'ends in exit 0');
+  }
+  add('exit0', sub(BUILD, `${BUILD}        run: |\n          exit 0\n`), 'ends in exit 0');
+  add('exit0', endOfLine(':forge:build', '; exit 0;'), 'ends in exit 0');
+  add('exit0', endOfLine(':forge:build', '  && exit 0  # until T18'), 'ends in exit 0');
+  add('exit0', sub(BUILD, `${BUILD}        run: |\n          exit 0  # until T18\n`), 'ends in exit 0');
+  add('exit0', sub(BUILD, `${BUILD}        run: |\n          exit 0;\n`), 'ends in exit 0');
+  add('exit0', sub(BUILD, `${BUILD}        run: |\n          exit\n`), 'ends in exit 0');
+  add('exit0', sub(BUILD, `${BUILD}        run: exit 0; ./gradlew :forge:build\n`), 'ends in exit 0');
+  add('set-e', sub(BUILD, `${BUILD}        run: |\n          set +o errexit\n          ./gradlew :forge:build\n`), 'set +e');
+  add('set-e', sub(BUILD, `${BUILD}        run: |\n          set +ex\n          ./gradlew :forge:build\n`), 'set +e');
+  add('set-e', sub('      - name: Build\n', '      - name: Build\n        run: |\n          set +e\n          ./gradlew :forge:build\n'), 'set +e');
+  add('pipefail-all', sub(':forge:build', ':forge:build | tee build/logs/build.log'), 'no pipefail');
+  add('pipefail-all', sub('scan-paths.mjs --history', 'scan-paths.mjs --history | cat'), 'no pipefail');
   // pipefail: the piped GameTest run must fail on Gradle's own exit code
   const pipe = ['pipefail', ''];
   add('pipefail', noShell, 'no pipefail');
@@ -257,10 +291,10 @@ if (process.argv.includes('--control')) {
   add('pipefail', sub(GT, '      - name: Decoy GameTests\n        shell: bash\n        run: ./gradlew :forge:runGameTestServer --dry-run | tee build/logs/decoy.log\n' + GT, noShell), 'no pipefail');
   add('pipefail', extra('  extra:'), 'no pipefail');
   const refused = bad.filter(([, text, msg]) => !validate(text).some((x) => x.includes(msg)));
-  const okWorkflows = [good, good.replace(/\n/g, '\r\n'), withCat, sub('          mkdir -p build/logs', '          set -o pipefail\n          mkdir -p build/logs', noShell), sub('# the cheap checks', '# a comment with ? if and { [ & * ! % @ is fine\n      # the cheap checks')];
+  const okWorkflows = [sub(BUILD, `${BUILD}        env:\n          GRADLE_OPTS: \${{ vars.X || '-Xmx3g' }}\n`), sub(BUILD, `${BUILD}        run: |\n          set -euo pipefail\n`), sub(BUILD, `${BUILD}        run: |\n          set +x\n`), good, good.replace(/\n/g, '\r\n'), withCat, sub('          mkdir -p build/logs', '          set -o pipefail\n          mkdir -p build/logs', noShell), sub('# the cheap checks', '# a comment with ? if and { [ & * ! % @ is fine\n      # the cheap checks')];
   process.exit(reportControl('check-ci', [
-    ['a workflow on Java 21 is refused, and the real workflow, its CRLF copy, a pipe to cat under shell: bash, a set -o pipefail before the pipe and a comment holding YAML punctuation all pass', validate(bad.find((b) => b[0] === 'java-not17')[1]).some((x) => x.includes('not the literal 17')) && okWorkflows.every((w) => validate(w).length === 0)],
-    [`every planted workflow fault is refused with its own message (${bad.length} workflows, one marked condition each: the YAML subset, the triggers, Java, jobs and steps switched off, pipefail), and ${refused.length} escaped`, refused.length === 0 && new Set(bad.map((b) => b[0])).size >= 27],
+    ['a workflow on Java 21 is refused, and the real workflow, its CRLF copy, a pipe to cat under shell: bash, a set -o pipefail before the pipe and a comment holding YAML punctuation, set -euo pipefail, set +x and a ${{ a || b }} expression all pass', validate(bad.find((b) => b[0] === 'java-not17')[1]).some((x) => x.includes('not the literal 17')) && okWorkflows.every((w) => validate(w).length === 0)],
+    [`every planted workflow fault is refused with its own message (${bad.length} workflows, one marked condition each: the YAML subset, the triggers, Java, jobs and steps switched off, pipefail, the shell tricks ||, exit 0 and set +e in every required step), and ${refused.length} escaped`, refused.length === 0 && new Set(bad.map((b) => b[0])).size >= 31],
   ], 2));
 } else {
   const dir = path.join(repoRoot, '.github/workflows');

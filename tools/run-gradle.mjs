@@ -251,7 +251,7 @@ function controlClaimRam() {
     if (process.platform === 'win32') fs.writeFileSync(defaultStub, '@echo off\r\necho DEFAULT-STUB-RAN\r\n');
     else { fs.writeFileSync(defaultStub, '#!/bin/sh\necho DEFAULT-STUB-RAN\n'); fs.chmodSync(defaultStub, 0o755); }
     writeClaim(claims, HELD('Bibliocraft T1', 'local_me'));
-    const site = spawnSync(process.execPath, [path.join(tree, 'tools', 'run-gradle.mjs'), '--task', 'TCTL', '--chat', 'Bibliocraft T1', ':forge:build'], { encoding: 'utf8', env: { ...process.env, SEAM_CLAIMS_DIR: claims, SEAM_GRADLE_CMD: stub, SEAM_FREE_MB: '30000' } });
+    const site = spawnSync(process.execPath, [path.join(tree, 'tools', 'run-gradle.mjs'), '--task', 'TCTL', '--chat', 'Bibliocraft T1', '--peak-mb', '1', ':forge:build'], { encoding: 'utf8', env: { ...process.env, SEAM_CLAIMS_DIR: claims, SEAM_GRADLE_CMD: stub, SEAM_FREE_MB: '30000' } });
     const siteOut = (site.stdout || '') + (site.stderr || '');
     const siteOk = siteOut.includes('DEFAULT-STUB-RAN') && !/(^|\n)STUB-RAN/.test(siteOut);
     writeClaim(claims, HELD('Other Chat', 'local_other'));

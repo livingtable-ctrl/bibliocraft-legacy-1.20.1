@@ -97,7 +97,7 @@ export function compare(a, b) {
 function withModpackFile(content, fn) {
   const had = fs.existsSync(MODPACK);
   const saved = had ? fs.readFileSync(MODPACK) : null;
-  if (had && saved.toString('utf8').startsWith(SAMPLE.split('\n')[0])) { console.log('MODPACK ISOLATION REFUSED forge/modpack.gradle is the sample written by an interrupted earlier run: delete it (it must never be committed) and run again'); process.exit(1); }
+  if (had && saved.toString('utf8').startsWith(SAMPLE.split('\n')[0])) { console.log('MODPACK ISOLATION REFUSED forge/modpack.gradle is the sample written by an interrupted earlier run: restore it with git restore if it is tracked, else delete it (the sample must never be committed), and run again'); process.exit(1); }
   if (content !== null) fs.writeFileSync(MODPACK, content);
   try { return fn(); } finally { if (had) fs.writeFileSync(MODPACK, saved); else fs.rmSync(MODPACK, { force: true }); }
 }
