@@ -7,10 +7,10 @@ import com.github.minecraftschurlimods.bibliocraft.util.CodecUtil;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import io.github.livingtablectrl.seamkit.component.DataComponents;
+import io.github.livingtablectrl.seamkit.codec.RegistryFriendlyByteBuf;
+import io.github.livingtablectrl.seamkit.codec.ByteBufCodecs;
+import io.github.livingtablectrl.seamkit.codec.StreamCodec;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import io.github.livingtablectrl.seamkit.codec.SeamCodecs;
 
 @SuppressWarnings("OptionalUsedAsFieldOrParameterType")
 public class PrintingTableCloningWithEnchantmentsRecipe extends PrintingTableCloningRecipe {
@@ -36,8 +37,8 @@ public class PrintingTableCloningWithEnchantmentsRecipe extends PrintingTableClo
             NumberProviders.CODEC.optionalFieldOf("experience_cost").forGetter(e -> e.experienceCost)
     ).apply(inst, PrintingTableCloningWithEnchantmentsRecipe::new));
     public static final StreamCodec<RegistryFriendlyByteBuf, PrintingTableCloningWithEnchantmentsRecipe> STREAM_CODEC = StreamCodec.composite(
-            Ingredient.CONTENTS_STREAM_CODEC.apply(ByteBufCodecs.list()), e -> e.ingredients,
-            ItemStack.STREAM_CODEC, e -> e.result,
+            StreamCodec.<RegistryFriendlyByteBuf, Ingredient>of((buf, ingredient) -> ingredient.toNetwork(buf), Ingredient::fromNetwork).apply(ByteBufCodecs.list()), e -> e.ingredients,
+            SeamCodecs.ITEM_STACK, e -> e.result,
             ByteBufCodecs.INT, e -> e.duration,
             CodecUtil.toStreamCodec(NumberProviders.CODEC).apply(ByteBufCodecs::optional), e -> e.experienceCost,
             PrintingTableCloningWithEnchantmentsRecipe::new);

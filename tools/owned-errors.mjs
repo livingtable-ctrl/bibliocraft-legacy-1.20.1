@@ -2,6 +2,9 @@
 //   node tools/owned-errors.mjs --log <javac or gradle log> (--owns "<glob>,<glob>" | --owns-from <GATES.md>) [--max N]
 //   node tools/owned-errors.mjs --task T<n> (--owns-from <GATES.md> | --baseline <file>)   log = build/logs/T<n>-compileJava.log
 //   node tools/owned-errors.mjs --control
+//   --all-source-sets (with --log/--task): the log must show each of the four compile tasks (COMPILE_TASKS of tools/infra/ci-scope.mjs: api, main, data and
+//   test) really ran, judged by the rule ci-scope uses (absent, NO-SOURCE, SKIPPED and FROM-CACHE refuse; UP-TO-DATE is what a tolerated-errors compile prints),
+//   and a FAILED compile task must have written a javac summary; otherwise exit 3 UNKNOWN. Errors are counted across all four, as without the flag.
 // The log must show that javac really ran (`> Task :forge:compileJava` executed, not skipped or up to date); otherwise the
 // count is UNKNOWN and the command fails, so a skipped compile never reads as `OWNED ERRORS 0`.
 // The parsed error count must equal javac's own `N errors` line and the list must not be truncated (`only showing the first N
@@ -13,6 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { COMPILE_TASKS } from './infra/ci-scope.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -46,6 +50,19 @@ export function relPath(p) {
 // true when the Gradle log shows :compileJava executed (a failure with javac errors counts)
 export function compileRan(log) {
   return /^> Task :(?:forge:)?compileJava(?: FAILED)?\s*$/m.test(log);
+}
+
+// --all-source-sets: what keeps the log from proving that all four source sets compiled (an empty list = it does)
+export function sourceSetProblems(log) {
+  const problems = [];
+  const chunks = log.split(/^(?=> Task )/m);
+  for (const t of COMPILE_TASKS) {
+    if (!new RegExp(`^> Task ${t}(?: FAILED| UP-TO-DATE)?\\s*$`, 'm').test(log)) problems.push(`${t} did not run in the log (absent, skipped, from cache or no source): its errors would read as none`); // cond:ss-ran
+    if (chunks.some((c) => c.startsWith(`> Task ${t} FAILED`) && !/^(\d{1,3}(?:,\d{3})+|\d+) errors?\s*$/m.test(c))) problems.push(`${t} FAILED but wrote no javac error summary (a dependency, toolchain or compiler failure before any source was compiled)`); // cond:ss-failed
+  }
+  // run-gradle --allow-fail exits 0 for any Gradle exit, and output is not always grouped under its own task header (the test set's errors can land in the data task's chunk), so a failed build is read from the log itself
+  if (/^BUILD FAILED/m.test(log) || /^FAILURE: Build failed/m.test(log)) problems.push('the log says BUILD FAILED: a failure outside the tolerated javac errors (a dependency, toolchain or configuration problem) can hide a compile task\'s errors'); // cond:ss-build-failed
+  return problems;
 }
 
 // why the log cannot be trusted, or null: javac's summary line must match what was parsed and the error list must be complete
@@ -126,11 +143,31 @@ if (argv.includes('--control')) {
       ['the planted foreign error is ignored', run.text.includes('forge/src/main/java/com/example/mine/Owned.java') && !run.text.includes('Foreign.java')],
       ['a log it cannot trust is refused: compile skipped, an empty log, an error line javac counts but the parser cannot read, a summary that disagrees, a truncated list, a compileJava that FAILED with no javac summary (dependency or toolchain failure), a javac crash (exit 3 each), and a non-numeric --max (exit 2)', untrustedCases.every((c, i) => c.status === expectedStatus[i] && !c.text.includes('OWNED ERRORS 0'))],
     ];
+    // --all-source-sets: the four compile tasks must each have run; the owned error may sit in any of them
+    const FOUR = [':forge:compileApiJava', ':forge:compileJava', ':forge:compileDataJava', ':forge:compileTestJava'];
+    const mine = (set, n) => `${root}/forge/src/${set}/java/com/example/mine/Own${n}.java:3: error: cannot find symbol`;
+    const four = (mut = (l) => l, errors = [], tail = []) => [...FOUR.map((t) => mut(`> Task ${t}`)), ...errors, ...(errors.length ? [`${errors.length} error${errors.length > 1 ? 's' : ''}`] : []), ...tail].join('\n');
+    const dglobs = ['forge/src/*/java/com/example/mine/**'];
+    const all = (text) => cli(text, '--all-source-sets');
+    const allOwns = (text) => { const lf = path.join(dir, `log-${fs.readdirSync(dir).length}.log`); fs.writeFileSync(lf, text); const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--log', lf, '--owns', dglobs.join(','), '--all-source-sets'], { encoding: 'utf8' }); return { status: r.status, text: (r.stdout || '') + (r.stderr || '') }; };
+    const dataErr = allOwns(four((l) => (l.endsWith('compileDataJava') ? l + ' UP-TO-DATE' : l), [mine('data', 1), `${root}/forge/src/main/java/com/example/other/Foreign.java:7: error: cannot find symbol`]));
+    const cleanAll = allOwns(four());
+    const absent = FOUR.map((t) => all(four((l) => (l.endsWith(t) ? '' : l))));
+    const notRun = ['NO-SOURCE', 'SKIPPED', 'FROM-CACHE'].map((w) => all(four((l) => (l.endsWith('compileDataJava') ? `${l} ${w}` : l))));
+    const failedNoSummary = all(['> Task :forge:compileApiJava', '> Task :forge:compileJava FAILED', mine('main', 1), '1 error', '> Task :forge:compileDataJava', '> Task :forge:compileTestJava FAILED', "Execution failed for task ':forge:compileTestJava'.", "> Could not resolve all files for configuration ':forge:testCompileClasspath'."].join('\n'));
+    const failedBuild = all(four((l) => l, [mine('main', 1)], ['BUILD FAILED in 3s']));
+    results.push(
+      ['with --all-source-sets, a log in which all four tasks ran and wrote summaries but which says BUILD FAILED is refused as UNKNOWN (exit 3), while the same log ending BUILD SUCCESSFUL reports the owned error (exit 1)', failedBuild.status === 3 && failedBuild.text.includes('BUILD FAILED') && all(four((l) => l, [mine('main', 1)], ['BUILD SUCCESSFUL in 3s'])).status === 1],
+      ['with --all-source-sets, an owned error in the data set is reported among the errors of all four tasks (exit 1, 1 owned, 1 foreign; compileDataJava UP-TO-DATE counts as run), and a clean four-task log passes (exit 0, OWNED ERRORS 0)', dataErr.status === 1 && dataErr.text.includes('OWNED ERRORS 1 (foreign errors ignored: 1)') && dataErr.text.includes('forge/src/data/java/com/example/mine/Own1.java') && cleanAll.status === 0 && cleanAll.text.includes('OWNED ERRORS 0')],
+      ['with --all-source-sets, a log in which any one of the four compile tasks is absent is refused as UNKNOWN (exit 3, never OWNED ERRORS 0)', absent.every((r) => r.status === 3 && r.text.includes('UNKNOWN') && !r.text.includes('OWNED ERRORS 0'))],
+      ['with --all-source-sets, a compileDataJava that is NO-SOURCE, SKIPPED or FROM-CACHE is refused as UNKNOWN (exit 3), and a log that only ran compileJava is refused too', notRun.every((r) => r.status === 3 && r.text.includes('compileDataJava') && !r.text.includes('OWNED ERRORS 0')) && all(log).status === 3],
+      ['with --all-source-sets, a compile task that FAILED with no javac error summary (a dependency failure in one source set) is refused as UNKNOWN (exit 3) although another task wrote a summary', failedNoSummary.status === 3 && failedNoSummary.text.includes('compileTestJava FAILED but wrote no javac error summary')],
+    );
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   let pass = 0;
   for (const [n, ok] of results) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${n}`); if (ok) pass++; }
-  console.log(pass === 4 ? 'CONTROL OK owned-errors 4/4' : `CONTROL FAILED owned-errors ${pass}/4`);
-  process.exit(pass === 4 ? 0 : 1);
+  console.log(pass === results.length ? `CONTROL OK owned-errors ${pass}/${results.length}` : `CONTROL FAILED owned-errors ${pass}/${results.length}`);
+  process.exit(pass === results.length ? 0 : 1);
 } else {
   const task = arg('--task');
   const logFile = arg('--log') || (task ? path.join(root, 'build', 'logs', `${task}-compileJava.log`) : null);
@@ -141,7 +178,10 @@ if (argv.includes('--control')) {
   const maxArg = arg('--max');
   if (maxArg !== null && !/^\d+$/.test(maxArg)) { console.error('--max must be a whole number'); process.exit(2); }
   const log = fs.readFileSync(logFile, 'utf8');
-  if (!compileRan(log)) { console.log('OWNED ERRORS UNKNOWN: the log does not show :forge:compileJava executing (compile skipped, up to date, or failed before javac)'); process.exit(3); }
+  const allSets = argv.includes('--all-source-sets');
+  const setProblems = allSets ? sourceSetProblems(log) : [];
+  if (allSets && setProblems.length) { console.log(`OWNED ERRORS UNKNOWN: ${setProblems.join('; ')}`); process.exit(3); } // cond:ss-refuse
+  if (!allSets && !compileRan(log)) { console.log('OWNED ERRORS UNKNOWN: the log does not show :forge:compileJava executing (compile skipped, up to date, or failed before javac)'); process.exit(3); }
   const why = untrusted(log);
   if (why) { console.log(`OWNED ERRORS UNKNOWN: ${why}`); process.exit(3); }
   if (baseline) {

@@ -4,7 +4,7 @@ import com.github.minecraftschurlimods.bibliocraft.api.BibliocraftApi;
 import com.github.minecraftschurlimods.bibliocraft.util.CodecUtil;
 import com.github.minecraftschurlimods.bibliocraft.util.StringRepresentableEnum;
 import io.netty.buffer.ByteBuf;
-import net.minecraft.network.codec.StreamCodec;
+import io.github.livingtablectrl.seamkit.codec.StreamCodec;
 
 public interface StockroomCatalogSorting extends StringRepresentableEnum {
     String getTranslationKey();

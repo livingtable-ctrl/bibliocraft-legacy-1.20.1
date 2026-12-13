@@ -6,25 +6,26 @@ import com.github.minecraftschurlimods.bibliocraft.util.lectern.LecternUtil;
 import com.mojang.datafixers.util.Either;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import io.github.livingtablectrl.seamkit.codec.ByteBufCodecs;
+import io.github.livingtablectrl.seamkit.codec.StreamCodec;
+import io.github.livingtablectrl.seamkit.network.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.LecternBlockEntity;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
+import io.github.livingtablectrl.seamkit.network.PacketDistributor;
+import io.github.livingtablectrl.seamkit.network.IPayloadContext;
 
 import java.util.List;
+import io.github.livingtablectrl.seamkit.codec.SeamCodecs;
 
 public record StockroomCatalogRequestListPacket(StockroomCatalogSorting.Container containerSorting, StockroomCatalogSorting.Item itemSorting, Either<InteractionHand, BlockPos> target) implements CustomPacketPayload {
     public static final Type<StockroomCatalogRequestListPacket> TYPE = new Type<>(BCUtil.bcLoc("stockroom_catalog_request_list"));
     public static final StreamCodec<ByteBuf, StockroomCatalogRequestListPacket> STREAM_CODEC = StreamCodec.composite(
             StockroomCatalogSorting.Container.STREAM_CODEC, StockroomCatalogRequestListPacket::containerSorting,
             StockroomCatalogSorting.Item.STREAM_CODEC, StockroomCatalogRequestListPacket::itemSorting,
-            ByteBufCodecs.either(CodecUtil.INTERACTION_HAND_STREAM_CODEC, BlockPos.STREAM_CODEC), StockroomCatalogRequestListPacket::target,
+            ByteBufCodecs.either(CodecUtil.INTERACTION_HAND_STREAM_CODEC, SeamCodecs.BLOCK_POS), StockroomCatalogRequestListPacket::target,
             StockroomCatalogRequestListPacket::new);
 
     public void handle(IPayloadContext context) {

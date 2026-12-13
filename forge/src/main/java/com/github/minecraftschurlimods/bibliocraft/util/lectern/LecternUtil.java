@@ -14,7 +14,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.LecternBlock;
 import net.minecraft.world.level.block.entity.LecternBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.network.PacketDistributor;
+import io.github.livingtablectrl.seamkit.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Consumer;

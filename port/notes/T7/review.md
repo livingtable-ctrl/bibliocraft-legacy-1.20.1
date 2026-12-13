@@ -1,0 +1,19 @@
+Reviewed commit: b7903ac0
+Reviewer: Opus advisor (fresh full review of a49e2cc3, then a scoped check of 094f0b26); the scoped check's fixes are in b7903ac0
+Verdict: LOW-ONLY
+Info: round 1 (full review of bdbe115f) did not pass with two findings in the audit and in owned-errors --all-source-sets that needed a fresh review, plus three polish items; they are fixed in 7e02e293 and 62f88ff7 and the fresh full review above found nothing above the polish level, so the stop rule did not trigger
+Info: files covered: tools/owned-errors.mjs (--all-source-sets, control 9/9, sweep 4 markers), port/tasks/T7-helper-sweep/audit.mjs (audit, --resources, control 25/25, sweep 14 markers), tools/run-gradle.mjs (--quiet, control 5/5, sweep 2 markers), the sweep of forge/src (69 Java files byte-equal to the rewrite engine output), the javac baseline (2583 errors in 146 files) and the timelog
+Info: the sweep, the baseline and every carried gate-text commit were checked: no gate was loosened, no test was edited, the gate text is the coordinator's batches F to K (R18)
+Info: rulings applied: R5-21 (T1 ledger: only the changed gate re-run), R5-22 and R5-23 (audit and resource check built by T7), R5-24 (run-gradle --quiet), R23, R24
+Info: accepted by design: a hand-edited mapping-table.json or replaced.md widens what the audit calls explained (repository files under review); the file list read from git is trusted
+Info: outside T7, routed by the coordinator to T8 and T9: the K3 mapping changes some network encodings (Style and Ingredient stream codecs)
+
+Findings:
+- F1 (Low) [found a49e2cc3]: audit judged normalised text, so a carriage return or a lossy UTF-8 difference that a line diff cannot show passed | ACCEPTED ruling: Coordinator 5 R5-25, fixed in 094f0b26 in port/tasks/T7-helper-sweep (outside check-review's owned paths; fix verified by the coordinator's control run)
+- F2 (Low) [found a49e2cc3]: T1's replaced and added files skipped every check, so an edit of mods.toml, pack.mcmeta or the access transformer passed the audit | ACCEPTED ruling: Coordinator 5 R5-25, fixed in 094f0b26 in port/tasks/T7-helper-sweep (outside check-review's owned paths; fix verified by the coordinator's control run)
+- F3 (Low) [found a49e2cc3]: the resource check knew 5 of T2's 13 singular folders and read only an extension allowlist | ACCEPTED ruling: Coordinator 5 R5-25, fixed in 094f0b26 in port/tasks/T7-helper-sweep (outside check-review's owned paths; fix verified by the coordinator's control run)
+- F4 (Low) [found a49e2cc3]: the time log stopped at 04:16 | ACCEPTED ruling: Coordinator 5 R5-25, fixed in 094f0b26 in port/tasks/T7-helper-sweep (outside check-review's owned paths; fix verified by the coordinator's control run)
+- F5 (Low) [found 094f0b26]: deleting a T1 file passed the audit | ACCEPTED ruling: Coordinator 5 R5-25, fixed in b7903ac0 in port/tasks/T7-helper-sweep (outside check-review's owned paths; fix verified by the coordinator's control run)
+- F6 (Low) [found 094f0b26]: the UTF-8 decoder stripped a leading BOM that the rewrite script keeps | ACCEPTED ruling: Coordinator 5 R5-25, fixed in b7903ac0 in port/tasks/T7-helper-sweep (outside check-review's owned paths; fix verified by the coordinator's control run)
+- F7 (Low) [found 094f0b26]: a file that is not valid UTF-8 was skipped by the neoforge key scan; the coordinator confirmed the level; every file is now searched as raw bytes | ACCEPTED ruling: Coordinator 5 R5-25, fixed in b7903ac0 in port/tasks/T7-helper-sweep (outside check-review's owned paths; fix verified by the coordinator's control run)
+- F8 (Low) [found 094f0b26]: git ls-tree output was not NUL-split, so a quoted non-ASCII path was misreported | ACCEPTED ruling: Coordinator 5 R5-25, fixed in b7903ac0 in port/tasks/T7-helper-sweep (outside check-review's owned paths; fix verified by the coordinator's control run)

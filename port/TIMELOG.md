@@ -6,10 +6,10 @@ Built by `node tools/port-helper/timelog/timelog.mjs aggregate` from `port/timel
 
 | Rule | Sessions | Minutes | helper | javac-led | hand |
 |---|---|---|---|---|---|
-| K1 | 0 | 0 | 0 | 0 | 0 |
+| K1 | 1 | 1 | 1 | 0 | 0 |
 | K2 | 0 | 0 | 0 | 0 | 0 |
-| K3 | 0 | 0 | 0 | 0 | 0 |
-| K4 | 0 | 0 | 0 | 0 | 0 |
+| K3 | 1 | 1 | 1 | 0 | 0 |
+| K4 | 1 | 1 | 1 | 0 | 0 |
 | K5 | 0 | 0 | 0 | 0 | 0 |
 | K6 | 0 | 0 | 0 | 0 | 0 |
 | K7 | 0 | 0 | 0 | 0 | 0 |
@@ -36,8 +36,8 @@ Built by `node tools/port-helper/timelog/timelog.mjs aggregate` from `port/timel
 | L7 | 0 | 0 | 0 | 0 | 0 |
 | L8 | 0 | 0 | 0 | 0 | 0 |
 | X1 | 0 | 0 | 0 | 0 | 0 |
-| OTHER | 25 | 385 | 0 | 0 | 385 |
-| Total | 25 | 385 | 0 | 0 | 385 |
+| OTHER | 37 | 431 | 1 | 0 | 430 |
+| Total | 40 | 434 | 4 | 0 | 430 |
 
 ## Minutes per task
 
@@ -49,3 +49,4 @@ Built by `node tools/port-helper/timelog/timelog.mjs aggregate` from `port/timel
 | T4 | 4 | 46 |
 | T5 | 5 | 24 |
 | T6 | 5 | 124 |
+| T7 | 15 | 49 |

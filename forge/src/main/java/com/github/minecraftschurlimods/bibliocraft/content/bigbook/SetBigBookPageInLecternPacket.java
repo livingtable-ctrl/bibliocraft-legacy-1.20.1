@@ -7,21 +7,22 @@ import com.github.minecraftschurlimods.bibliocraft.util.lectern.LecternUtil;
 import com.mojang.datafixers.util.Either;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import io.github.livingtablectrl.seamkit.codec.ByteBufCodecs;
+import io.github.livingtablectrl.seamkit.codec.StreamCodec;
+import io.github.livingtablectrl.seamkit.network.CustomPacketPayload;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
+import io.github.livingtablectrl.seamkit.network.IPayloadContext;
 
 import java.util.ArrayList;
+import io.github.livingtablectrl.seamkit.codec.SeamCodecs;
 
 public record SetBigBookPageInLecternPacket(int page, Either<InteractionHand, BlockPos> target) implements CustomPacketPayload {
     public static final Type<SetBigBookPageInLecternPacket> TYPE = new Type<>(BCUtil.bcLoc("set_big_book_page_in_lectern"));
     public static final StreamCodec<ByteBuf, SetBigBookPageInLecternPacket> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.INT, SetBigBookPageInLecternPacket::page,
-            ByteBufCodecs.either(CodecUtil.INTERACTION_HAND_STREAM_CODEC, BlockPos.STREAM_CODEC), SetBigBookPageInLecternPacket::target,
+            ByteBufCodecs.either(CodecUtil.INTERACTION_HAND_STREAM_CODEC, SeamCodecs.BLOCK_POS), SetBigBookPageInLecternPacket::target,
             SetBigBookPageInLecternPacket::new);
 
     public void handle(IPayloadContext context) {

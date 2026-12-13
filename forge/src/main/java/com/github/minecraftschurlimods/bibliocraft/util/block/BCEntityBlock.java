@@ -2,7 +2,7 @@ package com.github.minecraftschurlimods.bibliocraft.util.block;
 
 import com.github.minecraftschurlimods.bibliocraft.util.BCUtil;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.component.DataComponents;
+import io.github.livingtablectrl.seamkit.component.DataComponents;
 import net.minecraft.world.Container;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionResult;

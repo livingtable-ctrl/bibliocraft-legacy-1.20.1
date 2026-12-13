@@ -3,9 +3,9 @@ package com.github.minecraftschurlimods.bibliocraft.content.bigbook;
 import com.github.minecraftschurlimods.bibliocraft.util.FormattedLine;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import io.github.livingtablectrl.seamkit.codec.RegistryFriendlyByteBuf;
+import io.github.livingtablectrl.seamkit.codec.ByteBufCodecs;
+import io.github.livingtablectrl.seamkit.codec.StreamCodec;
 import net.minecraft.util.ExtraCodecs;
 
 import java.util.List;

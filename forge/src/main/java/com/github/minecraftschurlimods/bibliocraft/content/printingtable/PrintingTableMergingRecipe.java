@@ -15,12 +15,12 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
-import net.minecraft.core.component.DataComponentType;
+import io.github.livingtablectrl.seamkit.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import io.github.livingtablectrl.seamkit.codec.RegistryFriendlyByteBuf;
+import io.github.livingtablectrl.seamkit.codec.ByteBufCodecs;
+import io.github.livingtablectrl.seamkit.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeSerializer;
@@ -32,6 +32,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import io.github.livingtablectrl.seamkit.codec.SeamCodecs;
 
 public class PrintingTableMergingRecipe extends PrintingTableRecipe {
     public static final MapCodec<PrintingTableMergingRecipe> CODEC = RecordCodecBuilder.mapCodec(inst -> inst.group(
@@ -42,8 +43,8 @@ public class PrintingTableMergingRecipe extends PrintingTableRecipe {
     ).apply(inst, PrintingTableMergingRecipe::new));
     public static final StreamCodec<RegistryFriendlyByteBuf, PrintingTableMergingRecipe> STREAM_CODEC = StreamCodec.composite(
             CodecUtil.mapStreamCodec(ByteBufCodecs.registry(Registries.DATA_COMPONENT_TYPE), CodecUtil.mapStreamCodec(ByteBufCodecs.STRING_UTF8, MergeMethod.STREAM_CODEC)), e -> e.mergers,
-            Ingredient.CONTENTS_STREAM_CODEC, e -> e.ingredient,
-            ItemStack.STREAM_CODEC, e -> e.result,
+            StreamCodec.<RegistryFriendlyByteBuf, Ingredient>of((buf, ingredient) -> ingredient.toNetwork(buf), Ingredient::fromNetwork), e -> e.ingredient,
+            SeamCodecs.ITEM_STACK, e -> e.result,
             ByteBufCodecs.INT, e -> e.duration,
             PrintingTableMergingRecipe::new);
     private final Map<DataComponentType<?>, Map<String, MergeMethod>> mergers;

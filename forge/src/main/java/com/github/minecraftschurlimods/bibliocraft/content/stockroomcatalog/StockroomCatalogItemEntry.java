@@ -3,13 +3,14 @@ package com.github.minecraftschurlimods.bibliocraft.content.stockroomcatalog;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import io.github.livingtablectrl.seamkit.codec.RegistryFriendlyByteBuf;
+import io.github.livingtablectrl.seamkit.codec.ByteBufCodecs;
+import io.github.livingtablectrl.seamkit.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
+import io.github.livingtablectrl.seamkit.codec.SeamCodecs;
 
 public record StockroomCatalogItemEntry(ItemStack item, int count, List<BlockPos> containers) {
     public static final Codec<StockroomCatalogItemEntry> CODEC = RecordCodecBuilder.create(inst -> inst.group(
@@ -18,9 +19,9 @@ public record StockroomCatalogItemEntry(ItemStack item, int count, List<BlockPos
             BlockPos.CODEC.listOf().fieldOf("containers").forGetter(StockroomCatalogItemEntry::containers)
     ).apply(inst, StockroomCatalogItemEntry::new));
     public static final StreamCodec<RegistryFriendlyByteBuf, StockroomCatalogItemEntry> STREAM_CODEC = StreamCodec.composite(
-            ItemStack.STREAM_CODEC, StockroomCatalogItemEntry::item,
+            SeamCodecs.ITEM_STACK, StockroomCatalogItemEntry::item,
             ByteBufCodecs.INT, StockroomCatalogItemEntry::count,
-            BlockPos.STREAM_CODEC.apply(ByteBufCodecs.list()), StockroomCatalogItemEntry::containers,
+            SeamCodecs.BLOCK_POS.apply(ByteBufCodecs.list()), StockroomCatalogItemEntry::containers,
             StockroomCatalogItemEntry::new);
 
     public StockroomCatalogItemEntry(ItemStack item, List<BlockPos> containers) {

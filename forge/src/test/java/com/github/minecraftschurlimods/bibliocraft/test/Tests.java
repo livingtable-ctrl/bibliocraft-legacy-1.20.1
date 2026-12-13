@@ -21,6 +21,7 @@ import net.neoforged.testframework.summary.GitHubActionsStepSummaryDumper;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.Objects;
+import io.github.livingtablectrl.seamkit.compat.Ids;
 
 @EventBusSubscriber(bus = EventBusSubscriber.Bus.MOD, modid = BibliocraftApi.MOD_ID)
 public final class Tests {
@@ -30,7 +31,7 @@ public final class Tests {
     }
 
     private static void init(ModContainer container) {
-        MutableTestFramework framework = FrameworkConfiguration.builder(ResourceLocation.fromNamespaceAndPath(container.getModId(), "tests"))
+        MutableTestFramework framework = FrameworkConfiguration.builder(Ids.of(container.getModId(), "tests"))
                 .clientConfiguration(() -> ClientConfiguration.builder().toggleOverlayKey(GLFW.GLFW_KEY_J).openManagerKey(GLFW.GLFW_KEY_N).build())
                 .enable(Feature.CLIENT_SYNC, Feature.CLIENT_MODIFICATIONS, Feature.TEST_STORE)
                 .dumpers(new GitHubActionsStepSummaryDumper("Bibliocraft Gametest Summary"))

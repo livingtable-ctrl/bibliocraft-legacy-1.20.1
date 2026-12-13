@@ -5,6 +5,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
+import io.github.livingtablectrl.seamkit.compat.Ids;
 
 /**
  * The registry for {@link BibliocraftWoodType}s. Get via {@link BibliocraftApi#getWoodTypeRegistry()}.
@@ -25,7 +26,7 @@ public interface BibliocraftWoodTypeRegistry {
      */
     @Nullable
     default BibliocraftWoodType get(String id) {
-        return get(ResourceLocation.parse(id));
+        return get(Ids.parse(id));
     }
 
     /**

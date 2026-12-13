@@ -12,7 +12,8 @@ import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.IFluidTank;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.network.PacketDistributor;
+import io.github.livingtablectrl.seamkit.network.PacketDistributor;
+import io.github.livingtablectrl.seamkit.compat.Ids;
 
 public class PrintingTableTank implements IFluidHandler, IFluidTank {
     private static final String FLUID_KEY = "fluid";
@@ -111,7 +112,7 @@ public class PrintingTableTank implements IFluidHandler, IFluidTank {
         if (!tag.contains(FLUID_KEY)) return;
         CompoundTag fluidTag = tag.getCompound(FLUID_KEY);
         if (fluidTag.contains(ID_KEY)) {
-            fluid = BuiltInRegistries.FLUID.get(ResourceLocation.parse(tag.getString(ID_KEY)));
+            fluid = BuiltInRegistries.FLUID.get(Ids.parse(tag.getString(ID_KEY)));
         }
         if (fluidTag.contains(AMOUNT_KEY)) {
             amount = tag.getInt(AMOUNT_KEY);
