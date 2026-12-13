@@ -3,9 +3,9 @@
 //   node port/tasks/T7-helper-sweep/audit.mjs <rev>              run from the port repository root; prints AUDIT OK or AUDIT FAILED
 //   node port/tasks/T7-helper-sweep/audit.mjs --resources <dir>  the hand-made resources: mods.toml renamed, no neoforge: key, no singular datapack folder; never passes on an empty folder
 //   node port/tasks/T7-helper-sweep/audit.mjs --control          planted faults (temp repository under os.tmpdir(), never a real repo)
-// How a changed line is judged: T2's rewrite engine (tools/port-helper/rewrite/engine.mjs + mapping-table.json, imported, not copied) is run on the upstream
-// text of the file; the lines it adds and removes are the ONLY lines the working file may add or remove (a multiset subset test, so a missing rewrite is G1's
-// business, not this audit's). A line the rules would not touch is refused wherever it is: an edited statement, a deleted file, an added file.
+// How a changed file is judged: T2's rewrite engine (tools/port-helper/rewrite/engine.mjs + mapping-table.json, imported, not copied) is run on the upstream
+// text of the file, and the working file must EQUAL that output exactly (so an edited, deleted, duplicated or moved line is refused, and so is a rule not yet applied).
+// A deleted file and an added file are refused too. The audit reads the working tree and refuses when forge/src has uncommitted changes, so its answer is about HEAD.
 // Resources: the sweep changes none (the hand-made resource folder holds no data/ file and no `neoforge:` key: T7 G2), so ANY changed, added or removed
 // non-Java file under forge/src is refused, except the files the toolchain replaced (port/notes/T1/replaced.md) and the two files T1 added.
 // ACCEPTED BY DESIGN (Info, R23: crafted input in an internal tool): a hand-edited mapping-table.json or replaced.md widens what is judged explained (they are
@@ -51,7 +51,7 @@ function replacedPaths(root) {
 }
 
 // returns { problems: string[], files, javaChanged, lines }
-export function audit(root, rev) {
+export function audit(root, rev, { requireClean = true } = {}) {
   const problems = [];
   let rows;
   try {
@@ -64,6 +64,8 @@ export function audit(root, rev) {
   const work = walk(srcDir).map((p) => path.relative(srcDir, p).split(path.sep).join('/'));
   const exempt = new Set([...replacedPaths(root), ...T1_ADDED]);
   const table = loadTable(TABLE);
+  // the working tree is what is read: an uncommitted edit (or a committed one reverted on disk) would make the result say nothing about HEAD
+  if (requireClean && gitOut(root, ['status', '--porcelain', '--', 'forge/src']).trim() !== '') problems.push('forge/src has uncommitted changes (the audit judges what is committed: commit or revert them first)'); // cond:dirty
   // working blob ids in one git process
   const shas = gitOut(root, ['hash-object', '--stdin-paths'], { input: work.map((r) => path.join(srcDir, r)).join('\n') + '\n' }).split('\n').filter(Boolean);
   let javaChanged = 0, lines = 0;
@@ -73,17 +75,12 @@ export function audit(root, rev) {
     if (base.get(rel) === shas[i]) return;
     if (!rel.endsWith('.java')) { problems.push(`${rel}: a non-Java file changed (the sweep changes no resource)`); return; } // cond:resource
     const orig = gitOut(root, ['show', `${rev}:src/${rel}`]);
-    const now = fs.readFileSync(path.join(srcDir, rel), 'utf8');
-    const allowed = changedLines(orig, rewriteSource(orig, table).out);
-    const left = new Map();
-    for (const l of allowed) left.set(l, (left.get(l) || 0) + 1);
+    const now = fs.readFileSync(path.join(srcDir, rel), 'utf8').replace(/\r\n/g, '\n'); // a Windows checkout may hold CRLF while the committed blob is LF (git hash-object above filters the same way)
+    // the working text must equal the engine's output on the upstream text, exactly: a line the rules would rewrite that was deleted, duplicated or moved differs too
+    const expected = rewriteSource(orig, table).out.replace(/\r\n/g, '\n');
     javaChanged++;
-    for (const l of changedLines(orig, now)) {
-      lines++;
-      const n = left.get(l) || 0;
-      if (n > 0) left.set(l, n - 1);
-      else problems.push(`${rel}: changed line not produced by the rules: ${l.slice(0, 120)}`); // cond:line
-    }
+    if (now === expected) { lines += changedLines(orig, now).length; return; }
+    for (const l of changedLines(expected, now).slice(0, 20)) problems.push(`${rel}: differs from what the rules produce on the upstream text: ${l.slice(0, 120)}`); // cond:line
   });
   for (const rel of base.keys()) if (!exempt.has(rel) && !work.includes(rel)) problems.push(`${rel}: an upstream file is gone (deleted)`); // cond:deleted
   return { problems, files: work.length, javaChanged, lines };
@@ -123,14 +120,25 @@ function control() {
     g(['init', '-q']); g(['add', '-A']); g(['commit', '-q', '-m', 'upstream']);
     const rev = g(['rev-parse', 'HEAD']).stdout.trim();
     const reset = () => { fs.rmSync(path.join(tmp, 'forge'), { recursive: true, force: true }); put(`forge/src/${A}`, swept); put(`forge/src/${J}`, '{"a":1}\n'); put('forge/src/main/java/x/Same.java', 'package x;\nclass Same {}\n'); };
-    const run = () => { try { return audit(tmp, rev); } catch (e) { return { problems: [`CRASH ${String(e.message).split('\n')[0]}`], javaChanged: 0 }; } };
+    const run = (opts = { requireClean: false }) => { try { return audit(tmp, rev, opts); } catch (e) { return { problems: [`CRASH ${String(e.message).split('\n')[0]}`], javaChanged: 0 }; } };
     reset();
     const clean = run();
     cases.push(['a file swept by the rules passes (an import, a K4 constant) and unchanged files pass', swept !== orig && clean.problems.length === 0 && clean.javaChanged === 1]);
     reset(); put(`forge/src/${A}`, swept.replace('int other = 1;', 'int other = 2;'));
-    cases.push(['one changed non-import line fails the audit', run().problems.some((p) => p.includes('changed line not produced by the rules'))]);
+    cases.push(['one changed non-import line fails the audit', run().problems.some((p) => p.includes('differs from what the rules produce') && p.includes('int other'))]);
     reset(); put(`forge/src/${A}`, swept + '// extra\n');
-    cases.push(['one added line (a comment) fails the audit', run().problems.length > 0]);
+    cases.push(['one added line (a comment) fails the audit, with the refusal naming that line', run().problems.some((p) => p.includes('differs from what the rules produce') && p.includes('// extra'))]);
+    reset(); put(`forge/src/${A}`, swept.replace(/^.*Ids\.of.*\n/m, ''));
+    cases.push(['deleting the line the rules rewrote (the K4 constant) fails the audit', run().problems.some((p) => p.includes('differs from what the rules produce'))]);
+    reset(); put(`forge/src/${A}`, swept.replace(/^(.*Ids\.of.*\n)/m, '$1$1'));
+    cases.push(['duplicating a rewritten line fails the audit', run().problems.some((p) => p.includes('differs from what the rules produce'))]);
+    reset(); put(`forge/src/${A}`, swept.replace(/^(.*Ids\.of.*\n)(.*int other.*\n)/m, '$2$1'));
+    cases.push(['moving a rewritten line fails the audit', run().problems.some((p) => p.includes('differs from what the rules produce'))]);
+    reset(); g(['add', '-A']); g(['commit', '-q', '-m', 'swept']);
+    const committed = run({ requireClean: true });
+    put(`forge/src/${A}`, swept + '// later\n');
+    const dirtyRun = run({ requireClean: true });
+    cases.push(['with the tree clean the committed sweep passes, and an uncommitted edit under forge/src makes the audit refuse (it judges HEAD)', committed.problems.length === 0 && dirtyRun.problems.some((p) => p.includes('uncommitted changes'))]);
     reset(); put('forge/src/main/java/x/New.java', 'package x;\nclass New {}\n');
     cases.push(['a file upstream does not have fails the audit', run().problems.some((p) => p.includes('New.java') && p.includes('added'))]);
     reset(); put(`forge/src/${J}`, '{"a":2}\n');
