@@ -135,7 +135,7 @@ function cmdRules(args) {
   const i = args.indexOf('--from');
   if (i < 0 || !args[i + 1]) { console.log('usage: rules --from <report>'); return 2; }
   const file = path.resolve(args[i + 1]);
-  if (!fs.existsSync(file)) { console.log(`RULES MISMATCH: report not found`); return 1; }
+  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) { console.log(`RULES MISMATCH: report not found`); return 1; }
   const ids = reportRules(fs.readFileSync(file, 'utf8'));
   if (!ids) { console.log('RULES MISMATCH: no <!-- rule-catalogue --> marker in the report'); return 1; }
   const missing = ids.filter((x) => !RULES.includes(x));

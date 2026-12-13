@@ -83,7 +83,7 @@ export function compare(decisionText, wanted) {
 }
 
 function load(root, reportPath) {
-  if (!fs.existsSync(reportPath)) return { error: 'the codemod report was not found' };
+  if (!fs.existsSync(reportPath) || !fs.statSync(reportPath).isFile()) return { error: 'the codemod report was not found' };
   const v = reportVerdicts(fs.readFileSync(reportPath, 'utf8'));
   if (v.error) return { error: v.error };
   const bad = [...v.map.keys()].filter((r) => !RULES.includes(r)).concat(RULES.filter((r) => !v.map.has(r)));
@@ -116,9 +116,9 @@ export function cmdReport(args, root, defaultReport, deps) {
       const clean = compare(text, f.lines);
       if (clean.length) { console.log('PLANT FAILED: the decision does not match the log before the plant (run --check)'); return 1; }
       const lines = norm(text).split('\n');
-      const at = lines.findIndex((l, i) => i > lines.indexOf(BEGIN) && /^- helper-uncovered mechanical minutes: \d+$/.test(l));
+      const at = lines.findIndex((l, i) => i > lines.indexOf(BEGIN) && /^- helper-uncovered mechanical minutes: \d+$/.test(l.replace(/\s+$/, '')));
       if (at < 0) { console.log('PLANT FAILED: no uncovered-minutes line to change'); return 1; }
-      lines[at] = lines[at].replace(/\d+$/, (n) => String(Number(n) + 1));
+      lines[at] = lines[at].replace(/\d+\s*$/, (n) => String(Number(n) + 1));
       fs.writeFileSync(copy, lines.join('\n'));
       const diffs = compare(fs.readFileSync(copy, 'utf8'), f.lines);
       const only = diffs.length === 1 && diffs[0].includes('helper-uncovered mechanical minutes');
@@ -155,6 +155,10 @@ function control() {
     const run = (a) => { const out = []; const log = console.log; console.log = (s) => out.push(s); try { return [cmdReport(a, root, repFile), out.join('\n')]; } finally { console.log = log; } };
     const [c1, o1] = run(['--check', dec]);
     const [c2, o2] = run(['--check', dec, '--plant']);
+    const stale = path.join(dir, 'decision-stale.md'); fs.writeFileSync(stale, `${good.lines.join('\n').replace('minutes: 50', 'minutes: 55')}\n`);
+    const [c2b, o2b] = run(['--check', stale, '--plant']);
+    const spaced = path.join(dir, 'decision-spaced.md'); fs.writeFileSync(spaced, `${good.lines.join('\n').replace('minutes: 50', 'minutes: 50 ')}\n`);
+    const [c2c, o2c] = run(['--check', spaced, '--plant']);
     const mixDec = path.join(dir, 'decision-mixed.md'); fs.writeFileSync(mixDec, `${mixed.lines.join('\n')}\n`);
     const [c3] = run(['--check', mixDec]);
     const dupRep2 = reportVerdicts(rep(false).replace('| V3 |', '| K6 | p | t | pl | f | Blind | w |\n| V3 |')).error?.includes('twice') === true;
@@ -163,7 +167,7 @@ function control() {
     const arith = e1080.includes('- helper-uncovered mechanical person-days: 3.000') && e1080.at(-2).endsWith('NOT MET') && e1081.at(-2).endsWith(': MET') && e1081.includes('- helper-uncovered mechanical person-days: 3.003');
     const cases = [
       ['the right figures match (uncovered 50 = 20 + 30; Manual K6 and OTHER not counted)', c1 === 0 && o1 === 'REPORT MATCHES TIMELOG' && good.lines.includes('- helper-uncovered mechanical minutes: 50') && arith],
-      ['the uncovered minutes changed by one is caught (--plant)', c2 === 0 && o2 === 'PLANTED CAUGHT'],
+      ['the uncovered minutes changed by one is caught (--plant); a stale decision is refused before the plant; a trailing space is tolerated', c2 === 0 && o2 === 'PLANTED CAUGHT' && c2b === 1 && o2b.startsWith('PLANT FAILED') && c2c === 0 && o2c === 'PLANTED CAUGHT'],
       ['a rule-verdict mix-up (Manual read as Blind: uncovered 450) and a repeated catalogue id are caught', c3 === 1 && mixed.lines.includes('- helper-uncovered mechanical minutes: 450') && dupRep2],
     ];
     let pass = 0;
