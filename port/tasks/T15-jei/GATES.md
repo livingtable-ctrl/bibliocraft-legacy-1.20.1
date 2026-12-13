@@ -19,7 +19,7 @@ Scope: The 4 JEI files against `jei-1.20.1-forge-api` 15.75.0.244 (compile-only)
   EXPECT: RESIDUE OK
   EVIDENCE: pending
 
-- [ ] G3: planted fault: residue.mjs catches a JEI 19-only class (`IRecipeWidget`) planted in a temp copy of PrintingTableRecipeCategory
+- [ ] G3: planted fault: residue.mjs catches a 1.21-only `net.neoforged` import planted in a temp copy of PrintingTableRecipeCategory (the JEI 15.75 API for 1.20.1 holds every `mezz.jei.api` class upstream imports, `IRecipeWidget` included, so a JEI name cannot be the plant)
   CHECK: node tools/port-helper/lint/residue.mjs --plant forge/src/main/java/com/github/minecraftschurlimods/bibliocraft/client/jei/PrintingTableRecipeCategory.java
   EXPECT: PLANTED CAUGHT
   EVIDENCE: pending
