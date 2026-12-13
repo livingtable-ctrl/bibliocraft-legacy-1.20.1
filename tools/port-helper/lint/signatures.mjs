@@ -21,6 +21,7 @@ export const RULES = [
   { id: 'AD-O5', name: 'defineSynchedData', legal: [''], note: '1.20.1: no parameter' },
   { id: 'AD-O6', name: 'assemble', bad: ['Provider', 'RecipeInput', 'CraftingInput'], note: '1.20.1 takes a Container and a RegistryAccess' },
   { id: 'AD-O6', name: 'getResultItem', bad: ['Provider', 'RecipeInput', 'CraftingInput'], note: '1.20.1 takes a RegistryAccess' },
+  { id: 'R5-10', name: 'getRemainingItems', bad: ['CraftingInput', 'RecipeInput'], note: '1.20.1: Recipe#getRemainingItems(CraftingContainer) is a default method; a 1.21 input type makes a never-called overload' },
   { id: 'AD-G3', name: 'renderBackground', legal: [T('GuiGraphics')], note: '1.20.1: renderBackground(GuiGraphics)' },
   { id: 'AD-G4', name: 'mouseScrolled', legal: [T('double', 'double', 'double')], note: '1.20.1: three doubles' },
   { id: 'AD-G8', name: 'getRenderBoundingBox', legal: [''], note: '1.20.1: BlockEntity#getRenderBoundingBox() without a parameter' },

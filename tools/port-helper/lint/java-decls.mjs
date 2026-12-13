@@ -26,7 +26,7 @@ function matchClose(s, open, o, c) {
   return -1;
 }
 
-function splitTop(s) {
+export function splitTop(s) {
   const parts = []; let depth = 0, cur = '';
   for (const ch of s) {
     if (ch === '<' || ch === '(' || ch === '[') depth++;
@@ -110,4 +110,17 @@ function matchOpenAngle(s, gt) {
     else if (!/[\w\s,.?\[\]&$@]/.test(s[i])) return -1;
   }
   return -1;
+}
+
+// Every call or declaration `name(...)` of the text with its top-level arguments (balanced brackets, comments and strings blanked): [{ index, args }].
+export function callArgs(raw, name) {
+  const s = blank(raw), out = [];
+  const re = new RegExp('\\b' + name + '\\s*\\(', 'g');
+  for (let m; (m = re.exec(s));) {
+    const open = m.index + m[0].length - 1;
+    const close = matchClose(s, open, '(', ')');
+    if (close < 0) continue;
+    out.push({ index: m.index, args: splitTop(s.slice(open + 1, close)).map((a) => a.trim()) });
+  }
+  return out;
 }

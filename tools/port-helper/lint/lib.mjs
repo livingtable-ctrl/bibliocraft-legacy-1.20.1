@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // `--root <dir>` (used by the controls) replaces the repository root, so a control can build a small forge/src tree in a temp folder.
-const rootArg = process.argv.indexOf('--root');
+const rootArg = process.argv.indexOf('--root'); // read before parseArgs so lib can be imported first
 export const repoRoot = rootArg >= 0 ? path.resolve(process.argv[rootArg + 1]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const PKG = 'com/github/minecraftschurlimods/bibliocraft/';
 export const DEFAULT_SCAN = 'forge/src';
@@ -79,13 +79,15 @@ export function ownedFiles(gatesPath) {
   return owned;
 }
 
-// The path arguments of a command line: everything that is not a flag or a flag's value.
-export function pathArgs(argv) {
-  const out = [];
+// The command line: known flags only (a typo such as --owns-form is an error, never a silent pass). Flags with a value: --owns-from, --plant, --upstream, --compare, --root.
+const FLAGS = { '--all': 0, '--control': 0, '--owns-from': 1, '--plant': 1, '--upstream': 1, '--compare': 1, '--root': 1 };
+export function parseArgs(argv) {
+  const flags = {}, paths = [];
   for (let i = 0; i < argv.length; i++) {
-    if (['--root', '--owns-from', '--upstream', '--compare', '--plant'].includes(argv[i])) { i++; continue; }
-    if (argv[i].startsWith('--')) continue;
-    out.push(argv[i]);
+    const a = argv[i];
+    if (!a.startsWith('--')) { paths.push(a); continue; }
+    if (!(a in FLAGS)) throw new Error(`unknown option ${a}`);
+    if (FLAGS[a]) { if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) throw new Error(`${a} needs a value`); flags[a] = argv[++i]; } else flags[a] = true;
   }
-  return out;
+  return { flags, paths };
 }

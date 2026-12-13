@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findDeclarations } from './java-decls.mjs';
 import { ACCEPTED, check, RULES } from './signatures.mjs';
-import { displayPath, lineOf, ownedFiles, pathArgs, reportControl, rmDir, targetFiles, tmpDir, upstreamFiles } from './lib.mjs';
+import { displayPath, lineOf, ownedFiles, parseArgs, reportControl, rmDir, targetFiles, tmpDir, upstreamFiles } from './lib.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 
@@ -21,7 +21,7 @@ function lintText(text, file = '') {
   const hits = [];
   const norm = file.split(path.sep).join('/');
   for (const d of findDeclarations(text)) for (const c of check(d)) {
-    if (ACCEPTED.some((a) => a.id === c.id && a.name === d.name && a.params === d.params.join(',') && norm.endsWith(a.file))) continue;
+    if (ACCEPTED.some((a) => a.id === c.id && a.name === d.name && a.params === d.params.join(',') && (norm === a.file || norm.endsWith('/' + a.file)))) continue;
     hits.push({ id: c.id, line: lineOf(text, d.index), sig: `${d.ret} ${d.name}(${d.params.join(', ')})`, note: c.note });
   }
   return hits;
@@ -30,6 +30,7 @@ function lintText(text, file = '') {
 function scan(paths, owns) {
   let files;
   try { files = owns ? ownedFiles(owns) : targetFiles(paths); } catch (e) { console.error(`SILENT-OVERRIDE ERROR: ${e.message}`); return 2; }
+  if (!files.length) { console.error('SILENT-OVERRIDE ERROR: no Java file to scan (an empty folder or a glob that matches nothing must not pass)'); return 2; }
   let total = 0, dirty = 0;
   for (const f of files) {
     const hits = lintText(fs.readFileSync(f, 'utf8'), f);
@@ -89,6 +90,8 @@ const BAD = [
   ['AD-S2', 'a declaration inside an anonymous class', 'void f() { Object o = new BlockEntity() { protected void saveAdditional(CompoundTag t, HolderLookup.Provider p) {} }; }'],
   ['AD-S2', 'an abstract declaration of an interface (ends with a semicolon)', 'void saveAdditional(CompoundTag t, HolderLookup.Provider p);'],
   ['AD-S2', 'a generic method with a throws clause', 'public <T extends Foo> void saveAdditional(Map<String, List<T>> m, HolderLookup.Provider p) throws IOException {}'],
+  ['R5-10', 'getRemainingItems with CraftingInput (upstream BigBookCloningRecipe)', '@Override public NonNullList<ItemStack> getRemainingItems(CraftingInput in) { return null; }'],
+  ['R5-10', 'getRemainingItems with RecipeInput', 'public NonNullList<ItemStack> getRemainingItems(RecipeInput in) { return null; }'],
   ['AD-O3', 'appendHoverText with a fifth parameter (allow-list, not a deny-list)', 'public void appendHoverText(ItemStack s, Level l, List<Component> t, TooltipFlag f, int extra) {}'],
   ['AD-O1', 'getCloneItemStack with an unexpected first type', 'public ItemStack getCloneItemStack(LevelAccessor l, BlockPos p, BlockState s) { return null; }'],
   ['AD-O6', 'assemble with a RegistryAccess-less provider-only signature', 'public ItemStack assemble(Container c, HolderLookup.Provider p) { return null; }'],
@@ -119,6 +122,8 @@ const GOOD = [
   ['getResultItem(RegistryAccess)', '@Override public ItemStack getResultItem(RegistryAccess r) { return null; }'],
   ['renderBackground(GuiGraphics)', '@Override public void renderBackground(GuiGraphics g) {}'],
   ['mouseScrolled(double, double, double)', '@Override public boolean mouseScrolled(double a, double b, double c) { return false; }'],
+  ['getRemainingItems(CraftingContainer) (1.20.1 twin)', '@Override public NonNullList<ItemStack> getRemainingItems(CraftingContainer c) { return null; }'],
+  ['getRemainingItems with the mod\'s own input type (not flagged: javac covers a wrong type)', '@Override public NonNullList<ItemStack> getRemainingItems(PrintingTableRecipeInput in) { return null; }'],
   ['getRenderBoundingBox()', '@Override public AABB getRenderBoundingBox() { return null; }'],
   ['calls and look-alikes are not declarations', 'void f() { be.saveAdditional(t, p); x = useItemOn(a); return loadAdditional(t); }\n  void g() { run(() -> loadAdditional(t)); if (a > loadAdditional(t)) {} this.<T>getUpdateTag(p); new Thread(useItemOn(1)); }'],
   ['text in comments and strings is not a declaration', '// void saveAdditional(CompoundTag t, HolderLookup.Provider p) {}\n  /* void useItemOn(int a) {} */ String s = "void loadAdditional(int a) {}"; char c = \'(\';'],
@@ -165,6 +170,13 @@ function control() {
     cases.push(['--owns-from whose globs match no Java file is an error (exit 2)', runA(['--root', tree, '--owns-from', led('forge/src/main/java/nowhere/**')]).status === 2]);
     const rp = runA(['--plant', path.join(tree, 'forge/src/main/java/x/other/B.java')]);
     cases.push(['--plant: an un-annotated loadAdditional(CompoundTag, HolderLookup.Provider) planted in a copy is caught (PLANTED CAUGHT)', rp.status === 0 && rp.stdout.includes('PLANTED CAUGHT')]);
+    fs.writeFileSync(path.join(root, 'Open.java'), 'class A { /* }');
+    const rm = runA(['--plant', path.join(root, 'Open.java')]);
+    cases.push(['--plant reports PLANTED MISSED (exit 1) when the planted method is not seen (planted inside an open comment)', rm.status === 1]);
+    cases.push(['an unknown option (a typo such as --owns-form) is an error (exit 2), never a pass', runA(['--root', tree, '--owns-form', 'x']).status === 2]);
+    fs.mkdirSync(path.join(root, 'nojava'));
+    cases.push(['an explicit folder with no Java file is an error (exit 2), never SILENT-OVERRIDE OK 0 files', runA([path.join(root, 'nojava')]).status === 2]);
+    cases.push(['the accepted entry needs a path boundary: XPrintingTableTank.java is still flagged', (() => { const d = path.join(root, 'acc3/content/printingtable'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'XPrintingTableTank.java'), w('public void loadAdditional(CompoundTag t) {}')); return runA([path.join(root, 'acc3')]).stdout.includes('XPrintingTableTank.java:'); })()]);
     cases.push(['--plant on a missing file is an error (exit 2)', runA(['--plant', path.join(tree, 'none.java')]).status === 2]);
     const covered = new Set(BAD.map((b) => b[0]));
     cases.push(['every rule id of the signature table has a planted fault', RULES.every((r) => covered.has(r.id))]);
@@ -174,8 +186,11 @@ function control() {
 }
 
 const argv = process.argv.slice(2);
-if (argv.includes('--control')) process.exit(control());
-else if (argv.includes('--upstream')) process.exit(upstream(argv[argv.indexOf('--upstream') + 1] ?? ''));
-else if (argv.includes('--plant')) process.exit(plant(argv[argv.indexOf('--plant') + 1]));
-else if (argv.includes('--owns-from')) process.exit(scan([], argv[argv.indexOf('--owns-from') + 1]));
-else process.exit(scan(pathArgs(argv)));
+let cli;
+try { cli = parseArgs(argv); } catch (e) { console.error(`SILENT-OVERRIDE ERROR: ${e.message}`); process.exit(2); }
+const f = cli.flags;
+if (f['--control']) process.exit(control());
+else if (f['--upstream']) process.exit(upstream(f['--upstream']));
+else if (f['--plant']) process.exit(plant(f['--plant']));
+else if (f['--owns-from']) process.exit(scan([], f['--owns-from']));
+else process.exit(scan(cli.paths));
