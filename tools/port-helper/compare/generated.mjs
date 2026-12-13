@@ -283,7 +283,7 @@ export function controlCases() {
   return cases;
 }
 
-// Extra controls (printed on their own labelled lines, not counted in the eleven of selftest --control)
+// The declared-rewrite controls: counted by `generated.mjs --control` (CONTROL OK generated N/N), not by the eleven of selftest --control
 export function extraControls() {
   const out = [];
   const m = loadMapInputs();
@@ -306,12 +306,13 @@ export function extraControls() {
     ['an advancement item predicate left as a string', /^data\/bibliocraft\/advancements\/.+\.json$/, (j) => { const c = Object.values(j.criteria || {})[0]; const it = c && c.conditions && c.conditions.items && c.conditions.items[0]; if (it && Array.isArray(it.items)) { it.items = it.items[0]; return true; } return false; }],
     ['an advancement tag predicate written as an items list of tags', /^data\/bibliocraft\/advancements\/.+\.json$/, (j) => { const c = Object.values(j.criteria || {})[0]; const it = c && c.conditions && c.conditions.items && c.conditions.items[0]; if (it && typeof it.tag === 'string') { it.items = ['#' + it.tag]; delete it.tag; return true; } return false; }],
     ['forge:conditions on a recipe (Forge 47 reads conditions)', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.conditions) { j['forge:conditions'] = j.conditions; delete j.conditions; return true; } return false; }],
-    ['a result component left in the port output', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.result && j.result.nbt) { j.result.components = { 'minecraft:dyed_color': { rgb: j.result.nbt.display.color } }; delete j.result.nbt; return true; } return false; }],
+    ['a result component left in the port output', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.result && j.result.nbt) { j.result.components = { 'minecraft:dyed_color': { rgb: j.result.nbt.display.color } }; delete j.result.nbt; return true; } return false; }, 'LEFTOVER-COMPONENTS'],
+    ['a result count of 1 written out', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.result && typeof j.result === 'object' && !('count' in j.result)) { j.result.count = 1; return true; } return false; }],
     ['a wrong sends_telemetry_event value', /^data\/bibliocraft\/advancements\/.+\.json$/, (j) => { j.sends_telemetry_event = true; return true; }],
     ['a wrong show_notification value', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.type === 'minecraft:crafting_shaped') { j.show_notification = false; return true; } return false; }],
     ['a neoforge: key left in a recipe', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { j['neoforge:conditions'] = [{ type: 'neoforge:mod_loaded', modid: 'x' }]; return true; }],
   ];
-  for (const [name, re, mutate] of shapes) {
+  for (const [name, re, mutate, prefix = ''] of shapes) {
     let caught = false;
     const root = tmpDir('t6-shape');
     try {
@@ -321,7 +322,7 @@ export function extraControls() {
         mutate(j);
         fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
         fs.writeFileSync(path.join(root, rel), JSON.stringify(j));
-        caught = compare(root, { subset: true, up, tagMap: tm, drops }).lines.some((l) => l.includes(rel));
+        caught = compare(root, { subset: true, up, tagMap: tm, drops }).lines.some((l) => l.includes(rel) && l.startsWith(prefix));
       }
     } finally { rmDir(root); }
     out.push([name, caught]);
@@ -338,7 +339,9 @@ export function extraControls() {
         j.result.nbt = `{display:{color:${j.result.nbt.display.color}}}`;
         fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
         fs.writeFileSync(path.join(root, rel), JSON.stringify(j));
-        ok = compare(root, { subset: true, up, tagMap: tm, drops }).lines.length === 0;
+        const upJson = JSON.parse(up.read(GEN + rel.replace('/recipes/', '/recipe/')));
+        // the colour must be the upstream rgb, read independently of the rewrite
+        ok = upJson.result.components['minecraft:dyed_color'].rgb === want.get(rel).json.result.nbt.display.color && compare(root, { subset: true, up, tagMap: tm, drops }).lines.length === 0; compare(root, { subset: true, up, tagMap: tm, drops }).lines.length === 0;
       }
       out.push(['a correct dyed result written as SNBT is accepted', ok]);
     } finally { rmDir(root); }
@@ -346,13 +349,13 @@ export function extraControls() {
   return out;
 }
 
+export const allControlCases = () => [...controlCases(), ...extraControls()];
+
 function main() {
   const a = parseArgs(process.argv.slice(2), ['expect-generated-tags', 'expect-code-constants', 'compare', 'plant']);
   if (a.flags.has('control')) {
-    const rc = reportControl('generated', controlCases());
-    let extra = 0;
-    for (const [n, ok] of extraControls()) { console.log(`${ok ? 'ok  ' : 'FAIL'} extra control: ${n}`); if (!ok) extra++; }
-    return rc || (extra ? 1 : 0);
+    // every case is counted: selftest --control uses only controlCases() (its eleven), this run counts all of them
+    return reportControl('generated', allControlCases());
   }
   if (a.flags.has('check-map')) {
     const r = checkMap({ expectTags: a.vals['expect-generated-tags'] !== undefined ? Number(a.vals['expect-generated-tags']) : undefined, expectConsts: a.vals['expect-code-constants'] !== undefined ? Number(a.vals['expect-code-constants']) : undefined });

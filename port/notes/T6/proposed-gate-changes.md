@@ -29,3 +29,12 @@ equal after only the declared rewrites (plural folders, tag-map.json, result `it
 Controls in `generated.mjs --control` (extra labelled lines): `"items":["#forge:ingots/gold"]` in an advancement, `forge:conditions` on a recipe, a leftover result `components`, a wrong `sends_telemetry_event`, a wrong `show_notification`, and a correct dyed result written as SNBT string accepted.
 
 Facts behind it: Seam Kit's `VanillaAccessors.dyedColor` stores the colour as `putInt("color", rgb)` in the item's `display` compound (tooltip flag = HideFlags bit 64, set only when false). The 15 dyed `sword_pedestal` results carry only `minecraft:dyed_color {rgb}`. T16's datagen may write the nbt as the object `{"display":{"color":N}}` or the SNBT string `{display:{color:N}}`; both are accepted.
+
+---
+# Proposed new T6 gate (batch D, ruling R5-12): the generated.mjs controls fail a gate
+`generated.mjs --control` now counts every case (the 2 selftest cases plus 12 declared-rewrite cases, `CONTROL OK generated 14/14`); T6 G2's `selftest --control` still runs exactly its eleven. Mutation-checked: disabling any one of the tag predicate rule, `conditions` rename, `sends_telemetry_event` default, `show_notification` default, the leftover-components refusal or the count-1 omission turns `--control` into `CONTROL FAILED generated 13/14`.
+
+Add as T6 G8 (the next free number; G7 is the review gate):
+- Text: `generated.mjs --control` catches, on temp copies, each declared-rewrite fault: a changed blockstate variant, an unmapped `c:` tag, a planted tag entry that differs in an item that exists on 1.20.1, a dropped 1.21-only item that is not listed, a recipe result left as `id`, an advancement item predicate left as a string, an advancement `#tag` written as an `items` list, `forge:conditions` on a recipe, a leftover result `components`, a result count of 1 written out, a wrong `sends_telemetry_event`, a wrong `show_notification`, and a `neoforge:` key left in a recipe; and it accepts a correct dyed result written as an SNBT string
+- CHECK: `node tools/port-helper/compare/generated.mjs --control`
+- EXPECT: `/CONTROL OK generated 14\/14/` (in make-ledgers.mjs source: `'/CONTROL OK generated 14\\/14/'`)
