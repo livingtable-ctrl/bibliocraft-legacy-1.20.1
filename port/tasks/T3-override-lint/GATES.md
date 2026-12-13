@@ -4,25 +4,25 @@ OWNS: tools/port-helper/lint/**, port/tasks/T3-override-lint/**, port/timelog/T3
 
 Scope: Two Node checks used by every porting task and by CI: `silent-override.mjs` fails on any method with a 1.21 signature (API-DELTA rows AD-S2, AD-S3, AD-I1, AD-C5, AD-O1 to AD-O6, AD-T2) that 1.20.1 would compile as a new, never-called method; `residue.mjs` fails on any 1.21-only identifier from API-DELTA.md left in the given files. Stage B, wave 1. Needs: T1; T5 for the TIMELOG gate. Model Sonnet / medium (R1), tier mechanical, 0.4 pd, claims: none (Node only). Run from the port repository root: `node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-check.mjs" --cwd . port/tasks/T3-override-lint/GATES.md`; a Gradle gate runs only while the claim file names this chat (R8). Gate text is the coordinator's (R18).
 
-- [ ] G0: this ledger states outcomes that can fail
+- [x] G0: this ledger states outcomes that can fail
   CHECK: node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-lint.mjs" port/tasks/T3-override-lint/GATES.md
   EXPECT: LINT OK
-  EVIDENCE: pending
+  EVIDENCE: automatic-evidence=v1; definition-sha256=cd2a5fa91052cb50b5a3afd3db5ba15f6826729ccd54228b5e28d53970fcf06a; exit=0; EXPECT=matched; output-sha256=48630b7361dd44ee870917b12c3d19b9d7bdea738aaca16bb04d4cab83b772d2; output-bytes=8; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
-- [ ] G1: planted faults: each 1.21 signature from the lint list, written without @Override in a temp file, is flagged; the same methods with 1.20.1 signatures and @Override are not
+- [x] G1: planted faults: each 1.21 signature from the lint list, written without @Override in a temp file, is flagged; the same methods with 1.20.1 signatures and @Override are not
   CHECK: node tools/port-helper/lint/silent-override.mjs --control
   EXPECT: /CONTROL OK \d+\/\d+ signatures/
-  EVIDENCE: pending
+  EVIDENCE: automatic-evidence=v1; definition-sha256=0798223a621bc3f06e7408636fe1e2eef885f9cc555109e05b786851935710ba; exit=0; EXPECT=matched; output-sha256=245820af0b88f47fd9b8d3e06a0468550e07856acec2eb16325f78707126c5b5; output-bytes=3017; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
-- [ ] G2: planted faults: each residue pattern planted in a temp file is flagged, and a clean 1.20.1 file passes
+- [x] G2: planted faults: each residue pattern planted in a temp file is flagged, and a clean 1.20.1 file passes
   CHECK: node tools/port-helper/lint/residue.mjs --control
   EXPECT: /CONTROL OK \d+\/\d+ patterns/
-  EVIDENCE: pending
+  EVIDENCE: automatic-evidence=v1; definition-sha256=ed44c0b9893f90a41cec59a6c668bf106709a3b8b79c160c097759dd62adbfa1; exit=0; EXPECT=matched; output-sha256=da07d290d7f9c175c93e9a280cd00a345823db6b080909d2ca3e448bc9c2f7aa; output-bytes=2040; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
-- [ ] G3: run on the upstream tree (git 52b2346), the residue scanner's per-pattern file and match counts equal the measured rows of port/API-DELTA.md
+- [x] G3: run on the upstream tree (git 52b2346), the residue scanner's per-pattern file and match counts equal the measured rows of port/API-DELTA.md
   CHECK: node tools/port-helper/lint/residue.mjs --upstream 52b2346 --compare port/API-DELTA.md
   EXPECT: RESIDUE COUNTS MATCH API-DELTA
-  EVIDENCE: pending
+  EVIDENCE: automatic-evidence=v1; definition-sha256=4f039d85ee599322d8adf2912fbd7014f371494f28f679efafd5ea1447ee1e54; exit=0; EXPECT=matched; output-sha256=c6145a04868b12d450d8090ea6756926e1e8860171760ce5a1c67d8ad183e56a; output-bytes=6209; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
 - [ ] G4: port/timelog/T3.md logs every work session of this task by rule id, minutes, sites and who did the edit
   CHECK: node tools/port-helper/timelog/timelog.mjs check --task T3
