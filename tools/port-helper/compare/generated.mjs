@@ -10,7 +10,8 @@
 //   recipe result `id` -> `item`, advancement item predicate: an item id string -> one-element list, a `#tag` string -> `tag` (never an items list of tags),
 //   `neoforge:conditions` -> `conditions`, other `neoforge:` keys and all type ids -> `forge:`, `minecraft:copy_components` -> `seamkit:copy_components`,
 //   result `components` -> Forge `nbt` in Seam Kit's encoding (dyed_color -> display.color; any other component stops the tool),
-//   the 1.20.1 datagen defaults on the expected side only: sends_telemetry_event false (advancements), show_notification true (shaped recipes), result count 1 left out.
+//   then BOTH sides go through the one normaliser (R5-18): datagen defaults dropped (sends_telemetry_event false, show_notification true on shaped recipes,
+//   result count 1), requirement lists sorted, SNBT nbt parsed, single-branch forge:conditional wrappers flattened.
 // A `components` key left in the port output is refused (LEFTOVER-COMPONENTS).
 // Files in generated-drops.json are not expected in the port. Blockstates, models and every non-JSON file must be byte-equal (LF-normalised).
 // A 1.21 shape that is not listed here is reported as a difference once the port changes it; `data_components`, `component_mergers` and `data_component`
@@ -116,12 +117,65 @@ export function componentNbt(components) {
   return { display: { color: components['minecraft:dyed_color'].rgb } };
 }
 
-// The three 1.20.1 datagen defaults, applied to the expected side only, per file kind and only with these values:
-//   advancements: sends_telemetry_event: false; shaped recipes (minecraft:crafting_shaped): show_notification: true; a result count of 1 is left out.
-export function datagenDefaults(rel, json) {
-  if (/\/advancements\//.test(rel) && !('sends_telemetry_event' in json)) json.sends_telemetry_event = false;
-  if (/\/recipes\//.test(rel) && json.type === 'minecraft:crafting_shaped' && !('show_notification' in json)) json.show_notification = true;
-  return json;
+// ---- the ONE normaliser (R5-18) -------------------------------------------------------------------------------------------------
+// Both the upstream-derived expected file and the port's file go through normalise(), so a difference of form that means the same to the 1.20.1 loader
+// never shows up, and a real difference always does. It removes only values the 1.20.1 loader or datagen treats as default or as the same value:
+//   advancement: sends_telemetry_event false is dropped; requirements are an AND of ORs, so every OR list is sorted and the lists are sorted
+//     (1.20.1 datagen writes has_the_recipe last, 1.21 first);
+//   shaped recipe (minecraft:crafting_shaped): show_notification true is dropped; any recipe: a result count of 1 is dropped;
+//   result nbt written as an SNBT string is parsed (compounds, quoted strings, plain integers);
+//   a single-branch Forge wrapper (forge:conditional recipes[], advancements[]) is flattened into the plain `conditions` form. A wrapper with more than
+//   one branch is left alone and so differs.
+// Everything else (a wrong value, another key, forge:conditions, a leftover components key) stays a difference.
+export function parseSnbt(str) {
+  let i = 0;
+  const ws = () => { while (/\s/.test(str[i] || '')) i++; };
+  const val = () => {
+    ws();
+    if (str[i] === '{') {
+      i++; const o = {}; ws();
+      if (str[i] === '}') { i++; return o; }
+      for (;;) {
+        ws();
+        const km = /^(?:"([^"]*)"|([A-Za-z0-9_.+-]+))\s*:/.exec(str.slice(i));
+        if (!km) throw new Error('key');
+        i += km[0].length;
+        o[km[1] ?? km[2]] = val();
+        ws();
+        if (str[i] === ',') { i++; continue; }
+        if (str[i] === '}') { i++; return o; }
+        throw new Error('compound');
+      }
+    }
+    if (str[i] === '"') { const m = /^"((?:[^"\\]|\\.)*)"/.exec(str.slice(i)); if (!m) throw new Error('string'); i += m[0].length; return m[1]; }
+    const nm = /^-?\d+(?![\w.])/.exec(str.slice(i));
+    if (nm) { i += nm[0].length; return Number(nm[0]); }
+    throw new Error('value');
+  };
+  try { const v = val(); ws(); return i === str.length && v && typeof v === 'object' ? v : undefined; } catch { return undefined; }
+}
+
+export function normalise(rel, json) {
+  let j = JSON.parse(JSON.stringify(json));
+  const isAdv = /\/advancements\//.test(rel), isRec = /\/recipes\//.test(rel);
+  if (isRec && j && j.type === 'forge:conditional' && Array.isArray(j.recipes) && j.recipes.length === 1 && j.recipes[0] && j.recipes[0].recipe && Array.isArray(j.recipes[0].conditions)) {
+    j = { conditions: j.recipes[0].conditions, ...j.recipes[0].recipe };
+  }
+  if (isAdv && j && Array.isArray(j.advancements) && j.advancements.length === 1 && j.advancements[0] && j.advancements[0].advancement && Array.isArray(j.advancements[0].conditions)) {
+    j = { conditions: j.advancements[0].conditions, ...j.advancements[0].advancement };
+  }
+  if (isAdv) {
+    if (j.sends_telemetry_event === false) delete j.sends_telemetry_event;
+    if (Array.isArray(j.requirements) && j.requirements.every(Array.isArray)) j.requirements = j.requirements.map((r) => [...r].sort()).sort((x, y) => JSON.stringify(x).localeCompare(JSON.stringify(y)));
+  }
+  if (isRec) {
+    if (j.type === 'minecraft:crafting_shaped' && j.show_notification === true) delete j.show_notification;
+    if (j.result && typeof j.result === 'object' && !Array.isArray(j.result)) {
+      if (j.result.count === 1) delete j.result.count;
+      if (typeof j.result.nbt === 'string') { const p = parseSnbt(j.result.nbt); if (p) j.result.nbt = p; }
+    }
+  }
+  return j;
 }
 
 export function rewriteJson(v, tagMap, key = '') {
@@ -147,7 +201,6 @@ export function rewriteJson(v, tagMap, key = '') {
     if (o.result && typeof o.result === 'object' && !Array.isArray(o.result) && 'id' in o.result && !('item' in o.result)) { o.result = { item: o.result.id, ...Object.fromEntries(Object.entries(o.result).filter(([k]) => k !== 'id')) }; }
     if (o.result && typeof o.result === 'object' && !Array.isArray(o.result)) {
       // 1.20.1 datagen leaves out a count of 1
-      if (o.result.count === 1) delete o.result.count;
       // result components -> Forge nbt, in Seam Kit's encoding (see componentNbt)
       if ('components' in o.result) { o.result.nbt = componentNbt(o.result.components); delete o.result.components; }
     }
@@ -217,7 +270,7 @@ export function expectedTree(up, tagMap, drops) {
     const sub = rel.slice(GEN.length);
     if (drops.includes(sub)) continue;
     const dest = mapPath(sub);
-    if (sub.endsWith('.json') && sub.startsWith('data/')) out.set(dest, { json: applySubstitutions(dest, datagenDefaults(dest, rewriteJson(JSON.parse(up.read(rel)), tagMap))) });
+    if (sub.endsWith('.json') && sub.startsWith('data/')) out.set(dest, { json: normalise(dest, applySubstitutions(dest, rewriteJson(JSON.parse(up.read(rel)), tagMap))) });
     else out.set(dest, { bytes: lf(up.buf(rel)) });
   }
   return out;
@@ -239,13 +292,10 @@ export function compare(dir, { subset = false, up = upstreamView(), tagMap = rea
     if (w.json) {
       let got;
       try { got = JSON.parse(raw.toString('utf8')); } catch { lines.push(`BAD-JSON ${p}`); continue; }
+      got = normalise(p, got);
       const miss = missingRefs(p, got);
       if (miss.length) { lines.push(`UNAVAILABLE-ID ${p}: ${miss.slice(0, 3).join(', ')} does not exist on 1.20.1`); continue; }
       if (hasKey(got, 'components')) { lines.push(`LEFTOVER-COMPONENTS ${p}`); continue; } // a 1.21 data component left in 1.20.1 output: Forge 47 ignores it
-      if (got && got.result && typeof got.result.nbt === 'string') { // SNBT form of exactly the declared dyed-colour nbt is the same value
-        const m = /^\{display:\{color:(-?\d+)\}\}$/.exec(got.result.nbt.replace(/\s+/g, ''));
-        if (m) got.result.nbt = { display: { color: Number(m[1]) } };
-      }
       if (canon(got) !== canon(w.json)) { lines.push(`DIFFERS ${p}`); continue; }
     } else if (!lf(raw).equals(w.bytes)) { lines.push(`BYTES ${p}`); continue; }
     ok++;
@@ -311,7 +361,7 @@ const loadMapInputs = () => ({ tagMap: readTagMap(TAGMAP), f121: loadJson(path.j
 
 export function controlCases() {
   const cases = [];
-  const p = plant(null);
+  let p; try { p = plant(null); } catch { p = { clean: false, caught: 0, bsCaught: false }; } // a tree the sample cannot be built from is a failed control, not a crash
   cases.push(['a changed blockstate variant', p.clean && p.bsCaught === true]);
   const m = loadMapInputs();
   const clean = checkMap(m);
@@ -346,7 +396,7 @@ export function extraControls() {
     ['an advancement tag predicate written as an items list of tags', /^data\/bibliocraft\/advancements\/.+\.json$/, (j) => { const c = Object.values(j.criteria || {})[0]; const it = c && c.conditions && c.conditions.items && c.conditions.items[0]; if (it && typeof it.tag === 'string') { it.items = ['#' + it.tag]; delete it.tag; return true; } return false; }],
     ['forge:conditions on a recipe (Forge 47 reads conditions)', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.conditions) { j['forge:conditions'] = j.conditions; delete j.conditions; return true; } return false; }],
     ['a result component left in the port output', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.result && j.result.nbt) { j.result.components = { 'minecraft:dyed_color': { rgb: j.result.nbt.display.color } }; delete j.result.nbt; return true; } return false; }, 'LEFTOVER-COMPONENTS'],
-    ['a result count of 1 written out', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.result && typeof j.result === 'object' && !('count' in j.result)) { j.result.count = 1; return true; } return false; }],
+    ['a result count of 2 where upstream has 1', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.result && typeof j.result === 'object' && !('count' in j.result)) { j.result.count = 2; return true; } return false; }],
     ['a wrong sends_telemetry_event value', /^data\/bibliocraft\/advancements\/.+\.json$/, (j) => { j.sends_telemetry_event = true; return true; }],
     ['a wrong show_notification value', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.type === 'minecraft:crafting_shaped') { j.show_notification = false; return true; } return false; }],
     ['minecraft:ominous_bottle written as a required tag entry', /^data\/bibliocraft\/tags\/items\/potion_shelf_potions\.json$/, (j) => { j.values = j.values.map((x) => (x && x.id === 'minecraft:ominous_bottle' ? x.id : x)); return true; }, 'UNAVAILABLE-ID'],
@@ -395,7 +445,9 @@ export function extraControls() {
 export function goldenCases() {
   const tm = readTagMap(TAGMAP);
   const g = loadJson(path.join(HERE, 'golden-shapes.json')).pairs;
-  return g.map((p) => [`golden: ${p.name}`, canon(datagenDefaults(mapPath(p.rel), rewriteJson(JSON.parse(JSON.stringify(p.upstream)), tm))) === canon(p.expected)]);
+  const exp = (p) => canon(normalise(mapPath(p.rel), applySubstitutions(mapPath(p.rel), rewriteJson(JSON.parse(JSON.stringify(p.upstream)), tm))));
+  const same = (p, v) => canon(normalise(mapPath(p.rel), v)) === exp(p);
+  return g.map((p) => [`golden: ${p.name}`, p.port.every((v) => same(p, v)) && p.reject.every((v) => !same(p, v))]);
 }
 
 // a shipped c: tag file that is empty must be refused
@@ -418,6 +470,40 @@ export function missingIdCases() {
   ];
 }
 
+// component encoding stops, and a required {id} entry is checked too
+export function encodingCases() {
+  const throws = (c) => { try { componentNbt(c); return false; } catch (e) { return /NO-ENCODING/.test(e.message); } };
+  const exist = existing1201();
+  return [
+    ['a result component with no Seam Kit encoding stops the tool', throws({ 'minecraft:lore': [] }) && throws({ 'minecraft:custom_color': { rgb: 1 } }) && throws({ 'minecraft:dyed_color': { rgb: 1 }, 'minecraft:unbreakable': {} })],
+    ['a dyed_color with show_in_tooltip false stops the tool', throws({ 'minecraft:dyed_color': { rgb: 1, show_in_tooltip: false } })],
+    ['a required {"id"} tag entry for an id missing on 1.20.1 is refused', missingRefs('data/x/tags/items/t.json', { values: [{ id: 'minecraft:ominous_bottle' }] }, exist).length === 1 && missingRefs('data/x/tags/items/t.json', { values: [{ id: 'minecraft:ominous_bottle', required: false }] }, exist).length === 0],
+  ];
+}
+
+// a full (non-subset) compare: the whole expected tree passes, a dropped file is MISSING and COUNTed, an extra file is EXTRA
+export function fullCompareCase() {
+  const up = upstreamView(), tm = readTagMap(TAGMAP), drops = loadJson(DROPS).drops;
+  const want = expectedTree(up, tm, drops);
+  const root = tmpDir('t6-full');
+  try {
+    for (const [rel, w] of want) {
+      const dst = path.join(root, rel);
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.writeFileSync(dst, w.json ? `${JSON.stringify(w.json, null, 2)}\n` : w.bytes);
+    }
+    const opts = { up, tagMap: tm, drops };
+    const clean = compare(root, opts).lines.length === 0;
+    const victim = [...want.keys()].find((k) => /^data\/bibliocraft\/recipes\//.test(k));
+    fs.rmSync(path.join(root, victim));
+    const dropped = compare(root, opts).lines;
+    fs.writeFileSync(path.join(root, victim), JSON.stringify(want.get(victim).json));
+    fs.writeFileSync(path.join(root, 'data/bibliocraft/recipes/zz_extra.json'), '{}');
+    const extra = compare(root, opts).lines;
+    return ['a full compare: the whole tree passes, a missing file and an extra file fail', clean && dropped.some((l) => l.startsWith('MISSING')) && dropped.some((l) => l.startsWith('COUNT')) && extra.some((l) => l.startsWith('EXTRA'))];
+  } finally { rmDir(root); }
+}
+
 export function shippedEmptyCase() {
   const tm = readTagMap(TAGMAP), drops = loadJson(DROPS).drops;
   const name = Object.entries(tm.tags).find(([t, e]) => modeOf(e) !== 'mapped' && !t.startsWith('c:dyed/') && !t.includes('player_workstations') && t !== 'c:experience' && t !== 'c:tools')?.[0] || Object.keys(tm.tags).find((t) => modeOf(tm.tags[t]) === 'shipped');
@@ -431,7 +517,7 @@ export function shippedEmptyCase() {
   } finally { rmDir(root); }
 }
 
-export const allControlCases = () => [...controlCases(), ...extraControls(), ...goldenCases(), ...missingIdCases(), shippedEmptyCase()];
+export const allControlCases = () => [...controlCases(), ...extraControls(), ...goldenCases(), ...missingIdCases(), ...encodingCases(), fullCompareCase(), shippedEmptyCase()];
 
 function main() {
   const a = parseArgs(process.argv.slice(2), ['expect-generated-tags', 'expect-code-constants', 'compare', 'plant']);

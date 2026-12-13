@@ -1,8 +1,8 @@
 {
-  "_note": "Hand-written pairs: a 1.21.1 file as upstream writes it and the 1.20.1 file Forge 47.4.10 loads. generated.mjs --control requires rewriteJson+datagenDefaults(upstream) == expected, independent of the upstream tree.",
+  "_note": "Hand-written pairs: a 1.21.1 file as upstream writes it, the 1.20.1 forms that must be accepted (port), and forms that must be refused (reject). generated.mjs --control runs both sides through the same normaliser; independent of the upstream tree.",
   "pairs": [
     {
-      "name": "advancement with a tag predicate and a mod_loaded condition",
+      "name": "advancement: tag predicate, requirements order, telemetry default, condition (flat and wrapped)",
       "rel": "data/bibliocraft/advancement/recipes/x.json",
       "upstream": {
         "neoforge:conditions": [
@@ -22,10 +22,17 @@
               ]
             },
             "trigger": "minecraft:inventory_changed"
+          },
+          "has_the_recipe": {
+            "conditions": {
+              "recipe": "bibliocraft:x"
+            },
+            "trigger": "minecraft:recipe_unlocked"
           }
         },
         "requirements": [
           [
+            "has_the_recipe",
             "has_gold"
           ]
         ],
@@ -35,41 +42,420 @@
           ]
         }
       },
-      "expected": {
-        "conditions": [
-          {
-            "type": "forge:mod_loaded",
-            "modid": "buzzier_bees"
-          }
-        ],
-        "parent": "minecraft:recipes/root",
-        "criteria": {
-          "has_gold": {
-            "conditions": {
-              "items": [
-                {
-                  "tag": "forge:ingots/gold"
-                }
-              ]
+      "port": [
+        {
+          "conditions": [
+            {
+              "type": "forge:mod_loaded",
+              "modid": "buzzier_bees"
+            }
+          ],
+          "parent": "minecraft:recipes/root",
+          "criteria": {
+            "has_gold": {
+              "conditions": {
+                "items": [
+                  {
+                    "tag": "forge:ingots/gold"
+                  }
+                ]
+              },
+              "trigger": "minecraft:inventory_changed"
             },
-            "trigger": "minecraft:inventory_changed"
+            "has_the_recipe": {
+              "conditions": {
+                "recipe": "bibliocraft:x"
+              },
+              "trigger": "minecraft:recipe_unlocked"
+            }
+          },
+          "requirements": [
+            [
+              "has_gold",
+              "has_the_recipe"
+            ]
+          ],
+          "rewards": {
+            "recipes": [
+              "bibliocraft:x"
+            ]
+          },
+          "sends_telemetry_event": false
+        },
+        {
+          "conditions": [
+            {
+              "type": "forge:mod_loaded",
+              "modid": "buzzier_bees"
+            }
+          ],
+          "parent": "minecraft:recipes/root",
+          "criteria": {
+            "has_gold": {
+              "conditions": {
+                "items": [
+                  {
+                    "tag": "forge:ingots/gold"
+                  }
+                ]
+              },
+              "trigger": "minecraft:inventory_changed"
+            },
+            "has_the_recipe": {
+              "conditions": {
+                "recipe": "bibliocraft:x"
+              },
+              "trigger": "minecraft:recipe_unlocked"
+            }
+          },
+          "requirements": [
+            [
+              "has_the_recipe",
+              "has_gold"
+            ]
+          ],
+          "rewards": {
+            "recipes": [
+              "bibliocraft:x"
+            ]
+          },
+          "sends_telemetry_event": false
+        },
+        {
+          "conditions": [
+            {
+              "type": "forge:mod_loaded",
+              "modid": "buzzier_bees"
+            }
+          ],
+          "parent": "minecraft:recipes/root",
+          "criteria": {
+            "has_gold": {
+              "conditions": {
+                "items": [
+                  {
+                    "tag": "forge:ingots/gold"
+                  }
+                ]
+              },
+              "trigger": "minecraft:inventory_changed"
+            },
+            "has_the_recipe": {
+              "conditions": {
+                "recipe": "bibliocraft:x"
+              },
+              "trigger": "minecraft:recipe_unlocked"
+            }
+          },
+          "requirements": [
+            [
+              "has_gold",
+              "has_the_recipe"
+            ]
+          ],
+          "rewards": {
+            "recipes": [
+              "bibliocraft:x"
+            ]
           }
         },
-        "requirements": [
-          [
-            "has_gold"
+        {
+          "advancements": [
+            {
+              "conditions": [
+                {
+                  "type": "forge:mod_loaded",
+                  "modid": "buzzier_bees"
+                }
+              ],
+              "advancement": {
+                "parent": "minecraft:recipes/root",
+                "criteria": {
+                  "has_gold": {
+                    "conditions": {
+                      "items": [
+                        {
+                          "tag": "forge:ingots/gold"
+                        }
+                      ]
+                    },
+                    "trigger": "minecraft:inventory_changed"
+                  },
+                  "has_the_recipe": {
+                    "conditions": {
+                      "recipe": "bibliocraft:x"
+                    },
+                    "trigger": "minecraft:recipe_unlocked"
+                  }
+                },
+                "requirements": [
+                  [
+                    "has_gold",
+                    "has_the_recipe"
+                  ]
+                ],
+                "rewards": {
+                  "recipes": [
+                    "bibliocraft:x"
+                  ]
+                },
+                "sends_telemetry_event": false
+              }
+            }
           ]
-        ],
-        "rewards": {
-          "recipes": [
-            "bibliocraft:x"
+        }
+      ],
+      "reject": [
+        {
+          "forge:conditions": [
+            {
+              "type": "forge:mod_loaded",
+              "modid": "buzzier_bees"
+            }
+          ],
+          "parent": "minecraft:recipes/root",
+          "criteria": {
+            "has_gold": {
+              "conditions": {
+                "items": [
+                  {
+                    "tag": "forge:ingots/gold"
+                  }
+                ]
+              },
+              "trigger": "minecraft:inventory_changed"
+            },
+            "has_the_recipe": {
+              "conditions": {
+                "recipe": "bibliocraft:x"
+              },
+              "trigger": "minecraft:recipe_unlocked"
+            }
+          },
+          "requirements": [
+            [
+              "has_gold",
+              "has_the_recipe"
+            ]
+          ],
+          "rewards": {
+            "recipes": [
+              "bibliocraft:x"
+            ]
+          },
+          "sends_telemetry_event": false
+        },
+        {
+          "conditions": [
+            {
+              "type": "forge:mod_loaded",
+              "modid": "buzzier_bees"
+            }
+          ],
+          "parent": "minecraft:recipes/root",
+          "criteria": {
+            "has_gold": {
+              "conditions": {
+                "items": [
+                  {
+                    "tag": "forge:ingots/gold"
+                  }
+                ]
+              },
+              "trigger": "minecraft:inventory_changed"
+            },
+            "has_the_recipe": {
+              "conditions": {
+                "recipe": "bibliocraft:x"
+              },
+              "trigger": "minecraft:recipe_unlocked"
+            }
+          },
+          "requirements": [
+            [
+              "has_gold",
+              "has_the_recipe"
+            ]
+          ],
+          "rewards": {
+            "recipes": [
+              "bibliocraft:x"
+            ]
+          },
+          "sends_telemetry_event": true
+        },
+        {
+          "conditions": [
+            {
+              "type": "forge:mod_loaded",
+              "modid": "buzzier_bees"
+            }
+          ],
+          "parent": "minecraft:recipes/root",
+          "criteria": {
+            "has_gold": {
+              "conditions": {
+                "items": [
+                  {
+                    "tag": "forge:ingots/gold"
+                  }
+                ]
+              },
+              "trigger": "minecraft:inventory_changed"
+            },
+            "has_the_recipe": {
+              "conditions": {
+                "recipe": "bibliocraft:x"
+              },
+              "trigger": "minecraft:recipe_unlocked"
+            }
+          },
+          "requirements": [
+            [
+              "has_gold"
+            ],
+            [
+              "has_the_recipe"
+            ]
+          ],
+          "rewards": {
+            "recipes": [
+              "bibliocraft:x"
+            ]
+          },
+          "sends_telemetry_event": false
+        },
+        {
+          "advancements": [
+            {
+              "conditions": [
+                {
+                  "type": "forge:mod_loaded",
+                  "modid": "buzzier_bees"
+                }
+              ],
+              "advancement": {
+                "parent": "minecraft:recipes/root",
+                "criteria": {
+                  "has_gold": {
+                    "conditions": {
+                      "items": [
+                        {
+                          "tag": "forge:ingots/gold"
+                        }
+                      ]
+                    },
+                    "trigger": "minecraft:inventory_changed"
+                  },
+                  "has_the_recipe": {
+                    "conditions": {
+                      "recipe": "bibliocraft:x"
+                    },
+                    "trigger": "minecraft:recipe_unlocked"
+                  }
+                },
+                "requirements": [
+                  [
+                    "has_gold",
+                    "has_the_recipe"
+                  ]
+                ],
+                "rewards": {
+                  "recipes": [
+                    "bibliocraft:x"
+                  ]
+                },
+                "sends_telemetry_event": false
+              }
+            },
+            {
+              "conditions": [
+                {
+                  "type": "forge:mod_loaded",
+                  "modid": "buzzier_bees"
+                }
+              ],
+              "advancement": {
+                "parent": "minecraft:recipes/root",
+                "criteria": {
+                  "has_gold": {
+                    "conditions": {
+                      "items": [
+                        {
+                          "tag": "forge:ingots/gold"
+                        }
+                      ]
+                    },
+                    "trigger": "minecraft:inventory_changed"
+                  },
+                  "has_the_recipe": {
+                    "conditions": {
+                      "recipe": "bibliocraft:x"
+                    },
+                    "trigger": "minecraft:recipe_unlocked"
+                  }
+                },
+                "requirements": [
+                  [
+                    "has_gold",
+                    "has_the_recipe"
+                  ]
+                ],
+                "rewards": {
+                  "recipes": [
+                    "bibliocraft:x"
+                  ]
+                },
+                "sends_telemetry_event": false
+              }
+            }
           ]
         },
-        "sends_telemetry_event": false
-      }
+        {
+          "conditions": [
+            {
+              "type": "forge:mod_loaded",
+              "modid": "buzzier_bees"
+            }
+          ],
+          "parent": "minecraft:recipes/root",
+          "criteria": {
+            "has_gold": {
+              "conditions": {
+                "items": [
+                  {
+                    "items": [
+                      "#forge:ingots/gold"
+                    ]
+                  }
+                ]
+              },
+              "trigger": "minecraft:inventory_changed"
+            },
+            "has_the_recipe": {
+              "conditions": {
+                "recipe": "bibliocraft:x"
+              },
+              "trigger": "minecraft:recipe_unlocked"
+            }
+          },
+          "requirements": [
+            [
+              "has_gold",
+              "has_the_recipe"
+            ]
+          ],
+          "rewards": {
+            "recipes": [
+              "bibliocraft:x"
+            ]
+          },
+          "sends_telemetry_event": false
+        }
+      ]
     },
     {
-      "name": "advancement with an item id predicate",
+      "name": "advancement: an item id predicate becomes a one-element list",
       "rel": "data/bibliocraft/advancement/recipes/y.json",
       "upstream": {
         "parent": "minecraft:recipes/root",
@@ -91,32 +477,57 @@
           ]
         ]
       },
-      "expected": {
-        "parent": "minecraft:recipes/root",
-        "criteria": {
-          "has_x": {
-            "conditions": {
-              "items": [
-                {
-                  "items": [
-                    "minecraft:stick"
-                  ]
-                }
-              ]
-            },
-            "trigger": "minecraft:inventory_changed"
-          }
-        },
-        "requirements": [
-          [
-            "has_x"
-          ]
-        ],
-        "sends_telemetry_event": false
-      }
+      "port": [
+        {
+          "parent": "minecraft:recipes/root",
+          "criteria": {
+            "has_x": {
+              "conditions": {
+                "items": [
+                  {
+                    "items": [
+                      "minecraft:stick"
+                    ]
+                  }
+                ]
+              },
+              "trigger": "minecraft:inventory_changed"
+            }
+          },
+          "requirements": [
+            [
+              "has_x"
+            ]
+          ],
+          "sends_telemetry_event": false
+        }
+      ],
+      "reject": [
+        {
+          "parent": "minecraft:recipes/root",
+          "criteria": {
+            "has_x": {
+              "conditions": {
+                "items": [
+                  {
+                    "items": "minecraft:stick"
+                  }
+                ]
+              },
+              "trigger": "minecraft:inventory_changed"
+            }
+          },
+          "requirements": [
+            [
+              "has_x"
+            ]
+          ],
+          "sends_telemetry_event": false
+        }
+      ]
     },
     {
-      "name": "shaped recipe with result id and count 1 and a tag ingredient",
+      "name": "shaped recipe: result id and count 1, tag ingredient, show_notification default",
       "rel": "data/bibliocraft/recipe/s.json",
       "upstream": {
         "type": "minecraft:crafting_shaped",
@@ -134,25 +545,110 @@
           "id": "bibliocraft:s"
         }
       },
-      "expected": {
-        "type": "minecraft:crafting_shaped",
-        "category": "misc",
-        "key": {
-          "#": {
-            "tag": "forge:ingots/iron"
+      "port": [
+        {
+          "type": "minecraft:crafting_shaped",
+          "category": "misc",
+          "key": {
+            "#": {
+              "tag": "forge:ingots/iron"
+            }
+          },
+          "pattern": [
+            "##"
+          ],
+          "result": {
+            "item": "bibliocraft:s"
+          },
+          "show_notification": true
+        },
+        {
+          "type": "minecraft:crafting_shaped",
+          "category": "misc",
+          "key": {
+            "#": {
+              "tag": "forge:ingots/iron"
+            }
+          },
+          "pattern": [
+            "##"
+          ],
+          "result": {
+            "item": "bibliocraft:s"
           }
         },
-        "pattern": [
-          "##"
-        ],
-        "result": {
-          "item": "bibliocraft:s"
+        {
+          "type": "minecraft:crafting_shaped",
+          "category": "misc",
+          "key": {
+            "#": {
+              "tag": "forge:ingots/iron"
+            }
+          },
+          "pattern": [
+            "##"
+          ],
+          "result": {
+            "item": "bibliocraft:s",
+            "count": 1
+          },
+          "show_notification": true
+        }
+      ],
+      "reject": [
+        {
+          "type": "minecraft:crafting_shaped",
+          "category": "misc",
+          "key": {
+            "#": {
+              "tag": "forge:ingots/iron"
+            }
+          },
+          "pattern": [
+            "##"
+          ],
+          "result": {
+            "item": "bibliocraft:s"
+          },
+          "show_notification": false
         },
-        "show_notification": true
-      }
+        {
+          "type": "minecraft:crafting_shaped",
+          "category": "misc",
+          "key": {
+            "#": {
+              "tag": "forge:ingots/iron"
+            }
+          },
+          "pattern": [
+            "##"
+          ],
+          "result": {
+            "id": "bibliocraft:s"
+          },
+          "show_notification": true
+        },
+        {
+          "type": "minecraft:crafting_shaped",
+          "category": "misc",
+          "key": {
+            "#": {
+              "tag": "forge:ingots/iron"
+            }
+          },
+          "pattern": [
+            "##"
+          ],
+          "result": {
+            "item": "bibliocraft:s",
+            "count": 2
+          },
+          "show_notification": true
+        }
+      ]
     },
     {
-      "name": "shapeless recipe with count 2 keeps its count and gets no show_notification",
+      "name": "shapeless recipe: count 2 stays, no show_notification added",
       "rel": "data/bibliocraft/recipe/l.json",
       "upstream": {
         "type": "minecraft:crafting_shapeless",
@@ -167,22 +663,52 @@
           "id": "bibliocraft:l"
         }
       },
-      "expected": {
-        "type": "minecraft:crafting_shapeless",
-        "category": "misc",
-        "ingredients": [
-          {
-            "item": "minecraft:stick"
+      "port": [
+        {
+          "type": "minecraft:crafting_shapeless",
+          "category": "misc",
+          "ingredients": [
+            {
+              "item": "minecraft:stick"
+            }
+          ],
+          "result": {
+            "count": 2,
+            "item": "bibliocraft:l"
           }
-        ],
-        "result": {
-          "count": 2,
-          "item": "bibliocraft:l"
         }
-      }
+      ],
+      "reject": [
+        {
+          "type": "minecraft:crafting_shapeless",
+          "category": "misc",
+          "ingredients": [
+            {
+              "item": "minecraft:stick"
+            }
+          ],
+          "result": {
+            "item": "bibliocraft:l"
+          }
+        },
+        {
+          "type": "minecraft:crafting_shapeless",
+          "category": "misc",
+          "ingredients": [
+            {
+              "item": "minecraft:stick"
+            }
+          ],
+          "result": {
+            "count": 2,
+            "item": "bibliocraft:l"
+          },
+          "show_notification": true
+        }
+      ]
     },
     {
-      "name": "conditional shaped recipe",
+      "name": "conditional shaped recipe: flat and wrapped forms",
       "rel": "data/bibliocraft/recipe/c.json",
       "upstream": {
         "neoforge:conditions": [
@@ -205,30 +731,98 @@
           "id": "bibliocraft:c"
         }
       },
-      "expected": {
-        "conditions": [
-          {
-            "type": "forge:mod_loaded",
-            "modid": "buzzier_bees"
-          }
-        ],
-        "type": "minecraft:crafting_shaped",
-        "key": {
-          "#": {
-            "item": "minecraft:stick"
-          }
+      "port": [
+        {
+          "conditions": [
+            {
+              "type": "forge:mod_loaded",
+              "modid": "buzzier_bees"
+            }
+          ],
+          "type": "minecraft:crafting_shaped",
+          "key": {
+            "#": {
+              "item": "minecraft:stick"
+            }
+          },
+          "pattern": [
+            "#"
+          ],
+          "result": {
+            "item": "bibliocraft:c"
+          },
+          "show_notification": true
         },
-        "pattern": [
-          "#"
-        ],
-        "result": {
-          "item": "bibliocraft:c"
+        {
+          "type": "forge:conditional",
+          "recipes": [
+            {
+              "conditions": [
+                {
+                  "type": "forge:mod_loaded",
+                  "modid": "buzzier_bees"
+                }
+              ],
+              "recipe": {
+                "type": "minecraft:crafting_shaped",
+                "key": {
+                  "#": {
+                    "item": "minecraft:stick"
+                  }
+                },
+                "pattern": [
+                  "#"
+                ],
+                "result": {
+                  "item": "bibliocraft:c"
+                },
+                "show_notification": true
+              }
+            }
+          ]
+        }
+      ],
+      "reject": [
+        {
+          "forge:conditions": [
+            {
+              "type": "forge:mod_loaded",
+              "modid": "buzzier_bees"
+            }
+          ],
+          "type": "minecraft:crafting_shaped",
+          "key": {
+            "#": {
+              "item": "minecraft:stick"
+            }
+          },
+          "pattern": [
+            "#"
+          ],
+          "result": {
+            "item": "bibliocraft:c"
+          },
+          "show_notification": true
         },
-        "show_notification": true
-      }
+        {
+          "type": "minecraft:crafting_shaped",
+          "key": {
+            "#": {
+              "item": "minecraft:stick"
+            }
+          },
+          "pattern": [
+            "#"
+          ],
+          "result": {
+            "item": "bibliocraft:c"
+          },
+          "show_notification": true
+        }
+      ]
     },
     {
-      "name": "dyed result becomes display.color nbt",
+      "name": "dyed result: components become display.color nbt (object or SNBT string)",
       "rel": "data/bibliocraft/recipe/d.json",
       "upstream": {
         "type": "minecraft:crafting_shapeless",
@@ -247,22 +841,77 @@
           "id": "bibliocraft:sword_pedestal"
         }
       },
-      "expected": {
-        "type": "minecraft:crafting_shapeless",
-        "ingredients": [
-          {
-            "item": "minecraft:stick"
+      "port": [
+        {
+          "type": "minecraft:crafting_shapeless",
+          "ingredients": [
+            {
+              "item": "minecraft:stick"
+            }
+          ],
+          "result": {
+            "item": "bibliocraft:sword_pedestal",
+            "nbt": {
+              "display": {
+                "color": -14869215
+              }
+            }
           }
-        ],
-        "result": {
-          "item": "bibliocraft:sword_pedestal",
-          "nbt": {
-            "display": {
-              "color": -14869215
+        },
+        {
+          "type": "minecraft:crafting_shapeless",
+          "ingredients": [
+            {
+              "item": "minecraft:stick"
+            }
+          ],
+          "result": {
+            "item": "bibliocraft:sword_pedestal",
+            "nbt": "{display:{color:-14869215}}"
+          }
+        }
+      ],
+      "reject": [
+        {
+          "type": "minecraft:crafting_shapeless",
+          "ingredients": [
+            {
+              "item": "minecraft:stick"
+            }
+          ],
+          "result": {
+            "item": "bibliocraft:sword_pedestal"
+          }
+        },
+        {
+          "type": "minecraft:crafting_shapeless",
+          "ingredients": [
+            {
+              "item": "minecraft:stick"
+            }
+          ],
+          "result": {
+            "item": "bibliocraft:sword_pedestal",
+            "nbt": "{display:{color:-14869214}}"
+          }
+        },
+        {
+          "type": "minecraft:crafting_shapeless",
+          "ingredients": [
+            {
+              "item": "minecraft:stick"
+            }
+          ],
+          "result": {
+            "item": "bibliocraft:sword_pedestal",
+            "components": {
+              "minecraft:dyed_color": {
+                "rgb": -14869215
+              }
             }
           }
         }
-      }
+      ]
     },
     {
       "name": "intersection ingredient type id",
@@ -284,22 +933,42 @@
           "id": "bibliocraft:i"
         }
       },
-      "expected": {
-        "type": "minecraft:crafting_shapeless",
-        "ingredients": [
-          {
-            "type": "forge:intersection",
-            "children": [
-              {
-                "tag": "forge:ingots/iron"
-              }
-            ]
+      "port": [
+        {
+          "type": "minecraft:crafting_shapeless",
+          "ingredients": [
+            {
+              "type": "forge:intersection",
+              "children": [
+                {
+                  "tag": "forge:ingots/iron"
+                }
+              ]
+            }
+          ],
+          "result": {
+            "item": "bibliocraft:i"
           }
-        ],
-        "result": {
-          "item": "bibliocraft:i"
         }
-      }
+      ],
+      "reject": [
+        {
+          "type": "minecraft:crafting_shapeless",
+          "ingredients": [
+            {
+              "type": "neoforge:intersection",
+              "children": [
+                {
+                  "tag": "forge:ingots/iron"
+                }
+              ]
+            }
+          ],
+          "result": {
+            "item": "bibliocraft:i"
+          }
+        }
+      ]
     },
     {
       "name": "loot table copy_components function becomes the Seam Kit function id",
@@ -328,30 +997,227 @@
           }
         ]
       },
-      "expected": {
+      "port": [
+        {
+          "type": "minecraft:block",
+          "pools": [
+            {
+              "bonus_rolls": 0,
+              "entries": [
+                {
+                  "type": "minecraft:item",
+                  "functions": [
+                    {
+                      "function": "seamkit:copy_components",
+                      "include": [
+                        "bibliocraft:clipboard_content"
+                      ],
+                      "source": "block_entity"
+                    }
+                  ],
+                  "name": "bibliocraft:clipboard"
+                }
+              ],
+              "rolls": 1
+            }
+          ]
+        }
+      ],
+      "reject": [
+        {
+          "type": "minecraft:block",
+          "pools": [
+            {
+              "bonus_rolls": 0,
+              "entries": [
+                {
+                  "type": "minecraft:item",
+                  "functions": [
+                    {
+                      "function": "minecraft:copy_components",
+                      "include": [
+                        "bibliocraft:clipboard_content"
+                      ],
+                      "source": "block_entity"
+                    }
+                  ],
+                  "name": "bibliocraft:clipboard"
+                }
+              ],
+              "rolls": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "advancement: the AND of OR lists is order independent, but not different groups",
+      "rel": "data/bibliocraft/advancement/recipes/z.json",
+      "upstream": {
+        "parent": "minecraft:recipes/root",
+        "criteria": {
+          "a": {
+            "conditions": {},
+            "trigger": "minecraft:tick"
+          },
+          "b": {
+            "conditions": {},
+            "trigger": "minecraft:tick"
+          }
+        },
+        "requirements": [
+          [
+            "a"
+          ],
+          [
+            "b"
+          ]
+        ]
+      },
+      "port": [
+        {
+          "parent": "minecraft:recipes/root",
+          "criteria": {
+            "a": {
+              "conditions": {},
+              "trigger": "minecraft:tick"
+            },
+            "b": {
+              "conditions": {},
+              "trigger": "minecraft:tick"
+            }
+          },
+          "requirements": [
+            [
+              "b"
+            ],
+            [
+              "a"
+            ]
+          ],
+          "sends_telemetry_event": false
+        },
+        {
+          "parent": "minecraft:recipes/root",
+          "criteria": {
+            "a": {
+              "conditions": {},
+              "trigger": "minecraft:tick"
+            },
+            "b": {
+              "conditions": {},
+              "trigger": "minecraft:tick"
+            }
+          },
+          "requirements": [
+            [
+              "a"
+            ],
+            [
+              "b"
+            ]
+          ]
+        }
+      ],
+      "reject": [
+        {
+          "parent": "minecraft:recipes/root",
+          "criteria": {
+            "a": {
+              "conditions": {},
+              "trigger": "minecraft:tick"
+            },
+            "b": {
+              "conditions": {},
+              "trigger": "minecraft:tick"
+            }
+          },
+          "requirements": [
+            [
+              "a",
+              "b"
+            ]
+          ]
+        },
+        {
+          "parent": "minecraft:recipes/root",
+          "criteria": {
+            "a": {
+              "conditions": {},
+              "trigger": "minecraft:tick"
+            },
+            "b": {
+              "conditions": {},
+              "trigger": "minecraft:tick"
+            }
+          },
+          "requirements": [
+            [
+              "a"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "other neoforge: keys and condition ids become forge:",
+      "rel": "data/bibliocraft/loot_table/blocks/n.json",
+      "upstream": {
+        "neoforge:extra": [],
         "type": "minecraft:block",
         "pools": [
           {
-            "bonus_rolls": 0,
-            "entries": [
+            "conditions": [
               {
-                "type": "minecraft:item",
-                "functions": [
-                  {
-                    "function": "seamkit:copy_components",
-                    "include": [
-                      "bibliocraft:clipboard_content"
-                    ],
-                    "source": "block_entity"
-                  }
-                ],
-                "name": "bibliocraft:clipboard"
+                "condition": "neoforge:any"
               }
-            ],
-            "rolls": 1
+            ]
           }
         ]
-      }
+      },
+      "port": [
+        {
+          "forge:extra": [],
+          "type": "minecraft:block",
+          "pools": [
+            {
+              "conditions": [
+                {
+                  "condition": "forge:any"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "reject": [
+        {
+          "neoforge:extra": [],
+          "type": "minecraft:block",
+          "pools": [
+            {
+              "conditions": [
+                {
+                  "condition": "forge:any"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "forge:extra": [],
+          "type": "minecraft:block",
+          "pools": [
+            {
+              "conditions": [
+                {
+                  "condition": "neoforge:any"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

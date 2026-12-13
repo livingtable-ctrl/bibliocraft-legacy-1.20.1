@@ -180,10 +180,10 @@ function main() {
   }
   const j = judge(log, declared);
   if (val('coverage')) {
-    if (j.lines.length) return emit(coverageLines(log, declared, ''), false);
-    const r = judgeCoverage(fs.readFileSync(path.resolve(repoRoot, val('coverage')), 'utf8'), declared, j.passed);
-    if (r.lines.length === 0) { console.log(`COVERAGE OK ${r.n}/${r.total}`); return 0; }
-    return emit(r.lines, false);
+    const covText = fs.readFileSync(path.resolve(repoRoot, val('coverage')), 'utf8');
+    const lines = coverageLines(log, declared, covText); // one path for the gate and for the control: a failed run fails before any name is checked
+    if (lines.length === 0) { const r = judgeCoverage(covText, declared, j.passed); console.log(`COVERAGE OK ${r.n}/${r.total}`); return 0; }
+    return emit(lines, false);
   }
   const lastRun = path.join(repoRoot, 'build', 'gametest-last-run.json');
   fs.mkdirSync(path.join(repoRoot, 'build'), { recursive: true });
