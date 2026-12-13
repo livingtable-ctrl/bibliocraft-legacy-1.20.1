@@ -4,25 +4,25 @@ OWNS: tools/port-helper/rewrite/**, port/tasks/T2-rewrite-imports/**, port/timel
 
 Scope: A Node script that rewrites the 1.21 imports Seam Kit stands in for (K1) and the constants K3 (`ItemStack.STREAM_CODEC` -> `SeamCodecs.ITEM_STACK` and the rest) and K4 (`ResourceLocation.fromNamespaceAndPath/parse` -> `Ids.of/parse`), with the mapping table generated from the `seamkit-common` jar's class list. Dry run by default: it prints a diff and changes nothing until `--apply`. Stage B, wave 1. Needs: T1; T5 for the TIMELOG gate. Model Sonnet / medium (R1), tier mechanical, 0.75 pd, claims: none (Node only). Run from the port repository root: `node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-check.mjs" --cwd . port/tasks/T2-rewrite-imports/GATES.md`; a Gradle gate runs only while the claim file names this chat (R8). Gate text is the coordinator's (R18).
 
-- [ ] G0: this ledger states outcomes that can fail
+- [x] G0: this ledger states outcomes that can fail
   CHECK: node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-lint.mjs" port/tasks/T2-rewrite-imports/GATES.md
   EXPECT: LINT OK
-  EVIDENCE: pending
+  EVIDENCE: automatic-evidence=v1; definition-sha256=07733e266176f11bcd5661b301140eccfd5f1c32231b25a7995cc7d7d760a67a; exit=0; EXPECT=matched; output-sha256=48630b7361dd44ee870917b12c3d19b9d7bdea738aaca16bb04d4cab83b772d2; output-bytes=8; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
-- [ ] G1: golden test: applied to the upstream originals of Seam Kit's API-shape copies (git 52b2346), the script produces exactly those copies' Seam Kit import lines and K3/K4 lines for every copied file
+- [x] G1: golden test: applied to the upstream originals of Seam Kit's API-shape copies (git 52b2346), the script produces exactly those copies' Seam Kit import lines and K3/K4 lines for every copied file
   CHECK: node tools/port-helper/rewrite/rewrite.mjs --golden ../../../seamkit/common/src/apishape
   EXPECT: /GOLDEN OK \d+\/\d+ files/
-  EVIDENCE: pending
+  EVIDENCE: automatic-evidence=v1; definition-sha256=6a9f1c26207c6a2ceb703e8f228bfad325380ac7184992520570c262f4c9efc3; exit=0; EXPECT=matched; output-sha256=d3bdf1226c48dffe0c133765f5aebfa7675d851d4fbcfd7b343ecf2e8a8ea59d; output-bytes=147; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
-- [ ] G2: every simple name in the mapping table exists as a public class in libs/seamkit-common-0.1.0+1.20.1.jar, and every 1.21 class the K1 rule lists is in the table
+- [x] G2: every simple name in the mapping table exists as a public class in libs/seamkit-common-0.1.0+1.20.1.jar, and every 1.21 class the K1 rule lists is in the table
   CHECK: node tools/port-helper/rewrite/rewrite.mjs --check-table libs/seamkit-common-0.1.0+1.20.1.jar
   EXPECT: TABLE OK
-  EVIDENCE: pending
+  EVIDENCE: automatic-evidence=v1; definition-sha256=8239c07a7d215d16f2677d90fa4cb66a2cb644fa74746bfcb86635862d8492db; exit=0; EXPECT=matched; output-sha256=587ed91da6ce8d8c884c4419851e47748ba9adf8f8f2ce3c885a02080fff19c5; output-bytes=9; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
-- [ ] G3: planted faults: a dry run leaves a temp tree byte-identical; a planted `Deque#getFirst` line and a planted non-K import are left alone; a planted `BlockPos.STREAM_CODEC` is rewritten
+- [x] G3: planted faults: a dry run leaves a temp tree byte-identical; a planted `Deque#getFirst` line and a planted non-K import are left alone; a planted `BlockPos.STREAM_CODEC` is rewritten
   CHECK: node tools/port-helper/rewrite/rewrite.mjs --control
   EXPECT: CONTROL OK 3/3
-  EVIDENCE: pending
+  EVIDENCE: automatic-evidence=v1; definition-sha256=db6896badb05ad13ead1641d5e7745bd539a0c0e8082995fd2f9c7bcc098e5f0; exit=0; EXPECT=matched; output-sha256=9506404702616d7e77f256355a5463572bafb6ba238cf4d52ffaef20e61db024; output-bytes=291; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
 - [ ] G4: port/timelog/T2.md logs every work session of this task by rule id, minutes, sites and who did the edit
   CHECK: node tools/port-helper/timelog/timelog.mjs check --task T2
