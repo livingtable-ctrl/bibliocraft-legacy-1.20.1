@@ -20,8 +20,8 @@
 // The reviewed commit must be HEAD for the owned paths (no later commit touches them; the task's own notes, time log and
 // ledger are excluded), and every finding needs a fix commit that exists or a written ruling.
 // The owned paths must also have no uncommitted change (git status with untracked files shown: an edit or a new file of an owned path is refused; the task's
-// notes, time log, ledger and git-ignored files are not). An Info or Reviewer line may quote a commit sha that starts with f and a digit (not an F number).
-// ACCEPTED BY DESIGN (Info): `F3a` and `F12abc` pass the sha guard (they need deliberate crafting).
+// notes, time log, ledger and git-ignored files are not). An Info or Reviewer line may quote a commit sha (a hex word of 7 or more characters is not read as an F number).
+// ACCEPTED BY DESIGN (Info): `F3a`, `F12abc`, `F1234567` and `finding 1234567` pass (hex words of 7 or more characters are exempt; they need deliberate crafting).
 //   node tools/infra/check-review.mjs --task T1 --owns-from port/tasks/T1-bootstrap/GATES.md
 //   node tools/infra/check-review.mjs --control
 import { execFileSync } from 'node:child_process';
@@ -60,6 +60,8 @@ export function normaliseNote(note) {
   t = t.replace(/[\u2028\u2029\u0085\u000b\u000c\u001c-\u001e]/g, '\n'); // cond:norm-breaks
   return t.split(/\r\n|[\r\n]/).map((l) => l.trimEnd());
 }
+// a hex word of 7 or more characters (a commit sha, however it starts) is not read as an F number: it is removed before the test
+const infoBad = (l) => { const t = l.replace(/(?<![A-Za-z0-9])[0-9a-f]{7,}(?![A-Za-z0-9])/gi, ' '); return INFO_BAD.some((re) => re.test(t)); };
 const INFO_BAD = [/(?<![A-Za-z0-9])F[^A-Za-z0-9]{0,3}\d+(?![0-9a-f])/i, /\bfindings?(?![A-Za-z])[^A-Za-z0-9]{0,3}(?:no\b[^A-Za-z0-9]{0,3})?\d/i, /\b(Critical|High|Medium|Low)\b/i];
 
 export function validate({ cwd, task, owns, ledgerDir, note, upstream: upstreamSha = UPSTREAM_BASE }) {
@@ -76,10 +78,10 @@ export function validate({ cwd, task, owns, ledgerDir, note, upstream: upstreamS
     if (i === 0 && !/^Reviewed commit: ([0-9a-f]{7,40})$/.test(l)) p.push(`the first line must be \`Reviewed commit: <sha>\`, not: ${l.slice(0, 50)}`); // cond:commit-line
     if (i === 0) { commit = /^Reviewed commit: ([0-9a-f]{7,40})$/.exec(l)?.[1] || null; return; }
     if ((/^Reviewer: \S/.test(l) || (verdict && /^Info: /.test(l))) && !/^[\x20-\x7E]*$/.test(l)) p.push(`the Reviewer and Info lines must be printable ASCII: ${JSON.stringify(l.slice(0, 40))}`); // cond:header-ascii
-    if (!verdict && !seenReviewer && /^Reviewer: \S/.test(l) && INFO_BAD.some((re) => re.test(l))) p.push(`the Reviewer line holds an F number, "finding <n>" or a level word: ${l.slice(0, 50)}`); // cond:reviewer-clean
+    if (!verdict && !seenReviewer && /^Reviewer: \S/.test(l) && infoBad(l)) p.push(`the Reviewer line holds an F number, "finding <n>" or a level word: ${l.slice(0, 50)}`); // cond:reviewer-clean
     if (!verdict && !seenReviewer && /^Reviewer: \S/.test(l)) { seenReviewer = true; return; }
     if (!verdict && (m = /^Verdict: (CLEAN|NOT CLEAN|LOW-ONLY)$/.exec(l))) { verdict = m[1]; return; }
-    if (verdict && /^Info: /.test(l) && INFO_BAD.some((re) => re.test(l))) p.push(`an Info line holds an F number, "finding <n>" or a level word: ${l.slice(0, 50)}`); // cond:info-clean
+    if (verdict && /^Info: /.test(l) && infoBad(l)) p.push(`an Info line holds an F number, "finding <n>" or a level word: ${l.slice(0, 50)}`); // cond:info-clean
     if (verdict && /^Info: /.test(l)) return;
     p.push(`unexpected line above \`Findings:\` (allowed: Reviewer:, one Verdict: CLEAN|NOT CLEAN|LOW-ONLY, Info: lines, in that order): ${l.slice(0, 50)}`); // cond:header-closed
   });
@@ -151,7 +153,7 @@ if (argv.includes('--control')) {
     const full = `Reviewed commit: ${r2}\nReviewer: Opus advisor\nVerdict: CLEAN\nInfo: the diff matches the plan\n\nFindings:\n` + line(r1, 'ACCEPTED ruling: coordinator, wording stays');
     const notClean = `Reviewed commit: ${r2}\nVerdict: NOT CLEAN\nInfo: one round-1 issue was found\nFindings:\n` + line(r1, `FIXED ${r2}`, 'Medium');
     const lowOnly = `Reviewed commit: ${r2}\nVerdict: LOW-ONLY\nInfo: one wording point\nFindings:\n` + line(r1, `FIXED ${r2}`, 'Low');
-    const preGood = [good, full, lowOnly, full.replace('Info: the diff matches the plan', 'Info: fixed in f3a2b1c'), hdr + 'No findings.\n', '\uFEFF' + good, good.replace(/\n/g, '\r\n'), good.replace(/\n/g, '\r'), good.replace('Findings:', '\uFF26indings:').replace('Verdict: CLEAN', 'Verdict: \uFF23LEAN')].every((n) => msgs(n).length === 0);
+    const preGood = [good, full, lowOnly, full.replace('Info: the diff matches the plan', 'Info: fixed in f3a2b1c'), full.replace('Info: the diff matches the plan', 'Info: upstream f3685882'), full.replace('Info: the diff matches the plan', 'Info: upstream f123456 and 3a2b1c4d'), hdr + 'No findings.\n', '\uFEFF' + good, good.replace(/\n/g, '\r\n'), good.replace(/\n/g, '\r'), good.replace('Findings:', '\uFF26indings:').replace('Verdict: CLEAN', 'Verdict: \uFF23LEAN')].every((n) => msgs(n).length === 0);
     // header: the first line, the verdict, the closed list of header lines
     const noVerdict = has(`Reviewed commit: ${r2}\nFindings:\nNo findings.\n`, 'no `Verdict')
       && has(`Reviewed commit: ${r2}\nVerdict: \"matches the plan\"\nFindings:\nNo findings.\n`, 'unexpected line above')
@@ -193,6 +195,10 @@ if (argv.includes('--control')) {
     fs.writeFileSync(path.join(t, 'port/notes/T0/review.md'), good);
     fs.mkdirSync(path.join(t, 'port/tasks/T0-x'), { recursive: true });
     fs.writeFileSync(path.join(t, 'port/tasks/T0-x/GATES.md'), 'evidence\n');
+    fs.mkdirSync(path.join(t, 'port/timelog'), { recursive: true });
+    fs.writeFileSync(path.join(t, 'port/timelog/T0.md'), 'time log\n');
+    fs.appendFileSync(path.join(t, '.git', 'info', 'exclude'), 'ignored-file.txt\n');
+    fs.writeFileSync(path.join(t, 'ignored-file.txt'), 'ignored\n');
     clearGitCache();
     const cleanFlow = !has(good, 'uncommitted');
     fs.writeFileSync(path.join(t, 'a.txt'), 'edited after the review\n');
@@ -210,7 +216,7 @@ if (argv.includes('--control')) {
     if (!preGood) { console.log('CONTROL FAILED precondition: a good note does not pass'); exitClean(t, 1); }
     exitClean(t, reportControl('check-review', [
       ['a note outside the closed format is refused: no verdict or commit line, a commit that does not exist or is outside HEAD\'s history, a finding-like or unknown line above Findings: (planted shapes), a verdict that contradicts No findings. or the listed levels, a trailing section', noVerdict],
-      ['a note naming a commit that is no longer HEAD for the owned paths is refused, and so is one while an owned file has an uncommitted edit or a new untracked file (an uncommitted note, time log or ledger does not count)', stale && cleanFlow && dirtyEdit && dirtyNew],
+      ['a note naming a commit that is no longer HEAD for the owned paths is refused, and so is one while an owned file has an uncommitted edit or a new untracked file (an uncommitted note, time log or ledger, or a git-ignored file, does not count)', stale && cleanFlow && dirtyEdit && dirtyNew],
       ['a note with an unfixed finding is refused, also a FIXED commit that is upstream history, outside HEAD\'s history, not newer than the round that found it, or touches none of the owned paths; a malformed finding line and `No findings.` beside a finding are refused (a BOM, CRLF or CR copy of a correct note passes)', unfixed],
     ], 3));
   } finally { rmDir(t); }

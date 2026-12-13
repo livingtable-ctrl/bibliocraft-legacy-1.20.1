@@ -62,7 +62,7 @@ export function checkRam(mb, env = process.env, measured = false) {
     : { ok: false, reason: `free RAM ${free} MB < needed ${need} MB (${measured ? 'measured peak' : 'estimate x 1.5'} ${estimateMb} + 2560)` };
 }
 
-const VALUE_OPTIONS = new Set(['-x', '--exclude-task', '--configuration', '-p', '--project-dir', '-b', '--build-file', '-c', '--settings-file', '-I', '--init-script', '--tests', '--console', '--max-workers', '-g', '--gradle-user-home']);
+const VALUE_OPTIONS = new Set(['-x', '--exclude-task', '--configuration', '-p', '--project-dir', '-b', '--build-file', '-c', '--settings-file', '-I', '--init-script', '--tests', '--console', '--max-workers', '-g', '--gradle-user-home', '--warning-mode', '--priority', '--include-build', '--project-cache-dir', '--dependency-verification', '-F', '-M', '-P', '-D', '--project-prop', '--system-prop', '--configuration-cache-problems', '--write-verification-metadata', '--update-locks']);
 export function gradleTaskName(args) {
   let first = null;
   for (let i = 0; i < args.length; i++) {
@@ -150,6 +150,9 @@ function killTree(pid) {
 
 async function run(opts) {
   const { task, chat, peakMb, peakMeasured, clearModpackEnv, gradleArgs, env, allowFail, claim: extraClaim } = opts;
+  // a log of an earlier run must never be read as this run's, also when this run is refused below (claim, RAM)
+  const logFile = path.join(repoRoot, 'build', 'logs', `${task}-${gradleTaskName(gradleArgs)}.log`);
+  fs.rmSync(logFile, { force: true });
   const claim = checkClaim(chat, claimsDir(env));
   if (!claim.ok) { console.error(`REFUSED: ${claim.reason}`); return 3; }
   if (extraClaim === 'dev-client') {
@@ -160,7 +163,6 @@ async function run(opts) {
   if (!ram.ok) { console.error(`REFUSED: ${ram.reason}`); return 4; }
   const logDir = path.join(repoRoot, 'build', 'logs');
   fs.mkdirSync(logDir, { recursive: true });
-  const logFile = path.join(logDir, `${task}-${gradleTaskName(gradleArgs)}.log`);
   const log = fs.createWriteStream(logFile);
   const cmd = env.SEAM_GRADLE_CMD || (process.platform === 'win32' ? path.join(repoRoot, 'gradlew.bat') : path.join(repoRoot, 'gradlew'));
   const quote = (a) => (/[\s"&|<>^]/.test(a) ? '"' + a.replace(/"/g, '""') + '"' : a);
@@ -240,7 +242,10 @@ function controlClaimRam() {
   const rec = (name, ok) => { results.push(`${ok ? 'ok  ' : 'FAIL'} ${name}`); if (ok) pass++; };
   try {
     writeClaim(claims, HELD('Other Chat', 'local_other'));
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    fs.writeFileSync(logPath, 'STALE LOG OF AN EARLIER RUN\n');
     const other = cliRun(stub, claims, 30000);
+    const refusedLeavesNoStale = !fs.existsSync(logPath);
     const all = { SEAM_CLAIMS_DIR: 'c', SEAM_FREE_MB: '1', SEAM_GRADLE_CMD: 'x', KEEP: 'y' };
     const dropped = Object.keys(filterEnv(all, false)).sort().join(',');
     // the call site: a copy of this script in a temp tree whose default gradlew is a stub, run WITHOUT --test-overrides, must start the default stub and never the SEAM_GRADLE_CMD one
@@ -256,14 +261,19 @@ function controlClaimRam() {
     const siteOk = siteOut.includes('DEFAULT-STUB-RAN') && !/(^|\n)STUB-RAN/.test(siteOut);
     writeClaim(claims, HELD('Other Chat', 'local_other'));
     const envFilterOk = siteOk && dropped === 'KEEP,SEAM_CLAIMS_DIR' && Object.keys(filterEnv(all, true)).length === 4;
-    rec('refuses (exit 3, Gradle never started) when the claim names another chat, and the free-RAM and Gradle-command test overrides are dropped without --test-overrides while the claims folder setting stays', other.status === 3 && !other.text.includes('STUB-RAN') && envFilterOk);
+    rec('refuses (exit 3, Gradle never started) when the claim names another chat, and a stale log of the same name is removed, and the free-RAM and Gradle-command test overrides are dropped without --test-overrides while the claims folder setting stays', other.status === 3 && !other.text.includes('STUB-RAN') && refusedLeavesNoStale && envFilterOk);
     writeClaim(claims, HELD('Bibliocraft T1', 'local_me'));
     const low = cliRun(stub, claims, Math.round(DEFAULT_ESTIMATE_MB * 1.5) + 2560 - 1); // passes the old x1 rule, refused by R10 x1.5
     rec('refuses (exit 4, Gradle never started) when free RAM is below the threshold', low.status === 4 && !low.text.includes('STUB-RAN'));
     const unreadable = cliRun(stub, path.join(dir, 'missing'), 30000);
     rec('refuses (exit 3, Gradle never started) when the claim file is unreadable', unreadable.status === 3 && !unreadable.text.includes('STUB-RAN'));
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    fs.writeFileSync(logPath, 'STALE LOG OF AN EARLIER RUN\n');
     const own = cliRun(stub, claims, 30000);
-    rec('starts when its own chat holds the claim and RAM is enough', own.status === 0 && own.text.includes('STUB-RAN'));
+    const staleGone = fs.existsSync(logPath) && !fs.readFileSync(logPath, 'utf8').includes('STALE LOG');
+    // the log name follows the Gradle task, also after an option that takes a value (Gradle's own deprecation hint adds --warning-mode all)
+    const names = [['--warning-mode', 'all', ':forge:compileJava'], ['--priority', 'low', ':forge:runClient'], ['--include-build', '../x', ':forge:build'], ['--project-cache-dir', 'c', ':forge:build'], ['--dependency-verification', 'off', ':forge:build'], ['--console', 'plain', ':forge:build'], ['-F', 'lenient', ':forge:build'], ['-P', 'x=y', ':forge:build'], ['-D', 'a=b', ':forge:build'], ['--update-locks', 'g:a', ':forge:build']].map((a) => gradleTaskName(a));
+    rec('starts when its own chat holds the claim and RAM is enough, a log of an earlier run is replaced (never read as this run\'s), and the log name is the Gradle task also after --warning-mode, --priority, --include-build, --project-cache-dir, --dependency-verification and --console', own.status === 0 && own.text.includes('STUB-RAN') && staleGone && names.join(',') === 'compileJava,runClient,build,build,build,build,build,build,build,build');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(logPath, { force: true }); }
   for (const r of results) console.log(r);
   console.log(pass === 4 ? 'CONTROL OK run-gradle 4/4' : `CONTROL FAILED run-gradle ${pass}/4`);

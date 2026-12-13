@@ -16,6 +16,8 @@
 //  - a required-step fallback that needs deliberate crafting (`||` split over a line continuation, `exit 0` hidden in an alias or a sourced script,
 //    `if ! ./gradlew ...; then` around the command, Gradle --dry-run or -m, a required command replaced by `true # ...` or kept only inside an echo:
 //    this applies to all six required steps);
+//  - the compile-errors switch under a lowercase env key, a build.gradle guard hidden in a /* */ comment or a dead block, and how compileErrorsExpected is defined
+//    (the check reads the guard's text only; whether Gradle refuses is proven at T18);
 //  - two text-only narrowings against the committed checker: a `# java-version: 21` comment and `run: echo java-version: 21` pass; neither changes the Java used.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -139,11 +141,21 @@ function pipeWithoutPipefail(step) {
   return pipeAt >= 0 && !shell && !(setAt >= 0 && setAt <= pipeAt);
 }
 
+// forge/build.gradle must refuse the compile-errors switch on GitHub Actions (a repository or organisation variable is invisible to a workflow scan)
+export function guardProblems(gradleText) {
+  const p = [];
+  const lines = gradleText.replace(/\r\n?/g, '\n').split('\n').filter((l) => !/^\s*\/\//.test(l));
+  const at = lines.findIndex((l) => /^\s*if\s*\(\s*compileErrorsExpected\s*&&\s*System\.getenv\('GITHUB_ACTIONS'\)\s*==\s*'true'\s*\)\s*\{\s*$/.test(l));
+  if (at < 0 || !/throw new GradleException\(/.test(lines[at + 1] || '')) p.push('forge/build.gradle does not throw when GITHUB_ACTIONS is true and BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED is set'); // cond:guard-present
+  return p;
+}
+
 export function validate(raw) {
   const text = raw.replace(/\r\n?/g, '\n'); // a Windows checkout has CRLF
   const p = subsetProblems(text);
   p.push(...pushProblems(text));
   const code = stripComments(text).join('\n');
+  if (/BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED/.test(code)) p.push('the workflow sets BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED (javac errors would not fail the build in CI)'); // cond:compile-errors-env
   const javas = [...code.matchAll(/^\s*(?:-\s+)?java-version:\s*(.*?)\s*$/gm)].map((m) => m[1]);
   if (!javas.length) p.push('no setup-java java-version'); // cond:java-none
   const setups = [];
@@ -254,9 +266,11 @@ if (process.argv.includes('--control')) {
   add('no-needle-step', sub('node tools/infra/scan-paths.mjs --history', 'echo skipped'), 'no path scan step');
   add('step-off', sub(GT, `${GT}        if: false\n`), 'is switched off or allowed');
   add('step-off', sub(BUILD, `${BUILD}        continue-on-error: true\n`), 'is switched off or allowed');
-  add('step-off', sub(BUILD, `${BUILD}        continue-on-error: 'true'\n`), 'a value starts with');
+  add('valuestart', sub(BUILD, `${BUILD}        continue-on-error: 'true'\n`), 'a value starts with');
   add('step-off', sub(GT, `${GT}        if: \${{ !true }}\n`), 'is switched off or allowed');
   add('step-off', sub(`${RS}        if: always()\n`, `${RS}        if: always() && false\n`), 'is switched off or allowed');
+  // the compile-errors switch in a workflow env: (workflow, job or step level)
+  for (const [a, b] of [['jobs:\n', 'env:\n  BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED: 1\njobs:\n'], ['    runs-on: ubuntu-latest\n', '    runs-on: ubuntu-latest\n    env:\n      BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED: 1\n'], [BUILD, `${BUILD}        env:\n          BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED: '1'\n`]]) add('compile-errors-env', sub(a, b), 'sets BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED');
   // shell tricks that make a required step pass whatever happens
   const endOfLine = (needle, tail) => { const i = good.indexOf(needle); const e = good.indexOf('\n', i); return good.slice(0, e) + tail + good.slice(e); };
   const SHELLED = [[':forge:build', 'Build'], ['silent-override.mjs', 'silent-override'], ['residue.mjs', 'residue'], ['scan-paths.mjs --history', 'path scan'], ['check-gametest-result.mjs build/logs/gametest.log', 'result check'], ['runGameTestServer --no-daemon 2>&1 | tee build/logs/gametest.log', 'GameTests']];
@@ -290,17 +304,25 @@ if (process.argv.includes('--control')) {
   add('pipefail', sub('          ./gradlew :forge:runGameTestServer --no-daemon 2>&1 | tee build/logs/gametest.log', '          ./gradlew :forge:runGameTestServer --no-daemon 2>&1 | tee build/logs/gametest.log\n          set -o pipefail', noShell), 'no pipefail');
   add('pipefail', sub(GT, '      - name: Decoy GameTests\n        shell: bash\n        run: ./gradlew :forge:runGameTestServer --dry-run | tee build/logs/decoy.log\n' + GT, noShell), 'no pipefail');
   add('pipefail', extra('  extra:'), 'no pipefail');
+  // forge/build.gradle: the guard against the compile-errors switch on GitHub Actions is present, and removing it (or its throw) is refused
+  const gradleText = fs.readFileSync(path.join(realRoot, 'forge', 'build.gradle'), 'utf8').replace(/\r\n?/g, '\n');
+  const guardOk = guardProblems(gradleText).length === 0
+    && guardProblems(gradleText.replace(/if \(compileErrorsExpected && System\.getenv\('GITHUB_ACTIONS'\) == 'true'\) \{[\s\S]*?\n\}\n/, '')).length === 1
+    && guardProblems(gradleText.replace('throw new GradleException(', 'println(')).length === 1
+    && guardProblems(gradleText.replace("System.getenv('GITHUB_ACTIONS') == 'true'", 'false')).length === 1;
   const refused = bad.filter(([, text, msg]) => !validate(text).some((x) => x.includes(msg)));
   const okWorkflows = [sub(BUILD, `${BUILD}        env:\n          GRADLE_OPTS: \${{ vars.X || '-Xmx3g' }}\n`), sub(BUILD, `${BUILD}        run: |\n          set -euo pipefail\n`), sub(BUILD, `${BUILD}        run: |\n          set +x\n`), good, good.replace(/\n/g, '\r\n'), withCat, sub('          mkdir -p build/logs', '          set -o pipefail\n          mkdir -p build/logs', noShell), sub('# the cheap checks', '# a comment with ? if and { [ & * ! % @ is fine\n      # the cheap checks')];
   process.exit(reportControl('check-ci', [
     ['a workflow on Java 21 is refused, and the real workflow, its CRLF copy, a pipe to cat under shell: bash, a set -o pipefail before the pipe and a comment holding YAML punctuation, set -euo pipefail, set +x and a ${{ a || b }} expression all pass', validate(bad.find((b) => b[0] === 'java-not17')[1]).some((x) => x.includes('not the literal 17')) && okWorkflows.every((w) => validate(w).length === 0)],
-    [`every planted workflow fault is refused with its own message (${bad.length} workflows, one marked condition each: the YAML subset, the triggers, Java, jobs and steps switched off, pipefail, the shell tricks ||, exit 0 and set +e in every required step), and ${refused.length} escaped`, refused.length === 0 && new Set(bad.map((b) => b[0])).size >= 31],
+    [`every planted workflow fault is refused with its own message (${bad.length} workflows, one marked condition each: the YAML subset, the triggers, Java, jobs and steps switched off, pipefail, the shell tricks ||, exit 0 and set +e in every required step, the compile-errors switch in an env: and the build.gradle guard), and ${refused.length} escaped`, refused.length === 0 && guardOk && new Set(bad.map((b) => b[0])).size >= 32],
   ], 2));
 } else {
   const dir = path.join(repoRoot, '.github/workflows');
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)) : [];
   if (!files.length) { console.log('CI CONFIG FAILED no workflow'); process.exit(1); }
-  const problems = files.flatMap((f) => validate(read(path.join('.github/workflows', f))).map((x) => `${f}: ${x}`));
+  const gradleFile = path.join(repoRoot, 'forge', 'build.gradle');
+  const gradleProblems = fs.existsSync(gradleFile) ? guardProblems(fs.readFileSync(gradleFile, 'utf8')) : ['forge/build.gradle does not exist'];
+  const problems = gradleProblems.concat(files.flatMap((f) => validate(read(path.join('.github/workflows', f))).map((x) => `${f}: ${x}`)));
   if (problems.length) { console.log('CI CONFIG FAILED\n' + problems.join('\n')); process.exit(1); }
   console.log(`CI CONFIG OK ${files.join(', ')}: Java 17 on push, GameTests with a checked result, Node checks`);
 }
