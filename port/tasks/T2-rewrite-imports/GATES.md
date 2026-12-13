@@ -16,7 +16,7 @@ Scope: A Node script that rewrites the 1.21 imports Seam Kit stands in for (K1) 
 
 - [ ] G2: the golden test can fail: `--selftest` runs it on planted-fault temp copies of the API-shape tree (each case is listed in the header of rewrite.mjs) and every planted fault is caught
   CHECK: node tools/port-helper/rewrite/rewrite.mjs --selftest --golden ../../../seamkit/common/src/apishape
-  EXPECT: CONTROL OK selftest 17/17
+  EXPECT: CONTROL OK selftest 19/19
   EVIDENCE: pending
 
 - [ ] G3: every simple name in the mapping table exists as a public class in libs/seamkit-common-0.1.0+1.20.1.jar, and every 1.21 class the K1 rule lists is in the table
