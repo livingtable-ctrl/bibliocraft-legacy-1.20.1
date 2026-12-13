@@ -1,4 +1,7 @@
 // Resource script (T4: V6, L6, L1): moves 1.21 datapack shapes to 1.20.1's.
+// Shapes covered here: singular folders, neoforge: ids and the conditions key, neoforge.mods.toml name, minecraft:copy_components (listed), c: tags.
+// NOT covered (T16 rewrites them in the datagen providers): recipe result `id`, advancement string item predicates, recipe data_components, the
+// minecraft:dyeable tag file (it only moves to tags/items).
 //   - singular datapack folders -> 1.20.1's plural ones: recipe, loot_table, advancement, tags/item, tags/block
 //     (tags/enchantment stays singular: 1.20.1 has plural tag folders only for items, blocks, fluids, entity types and game events)
 //   - `neoforge:` ids -> `forge:` for the ids Forge 47 has under that name (mod_loaded, intersection); the `neoforge:conditions` KEY becomes `conditions`
@@ -11,7 +14,7 @@
 //   node tools/port-helper/resources/resources.mjs --dry-run --upstream <rev> [--compare port/API-DELTA.md]
 //                                                                                           same over upstream's generated data in git (read only)
 //   node tools/port-helper/resources/resources.mjs --apply <dir>                           rewrite the folder in place
-//   node tools/port-helper/resources/resources.mjs --check <dir> --tag-map <tag-map.json>  fail while any 1.21 shape is left
+//   node tools/port-helper/resources/resources.mjs --check <dir> --tag-map <tag-map.json>  fail while any shape listed above is left (c: tag references AND data/c/tags definition files)
 //   node tools/port-helper/resources/resources.mjs --control                               planted-fault control (temp root under os.tmpdir())
 //   add --list to print every move, not only the counts
 //
@@ -44,7 +47,7 @@ const C_REF = /"(#?)(c:[a-z0-9_./-]+)"/g;
 // the 1.20.1 path of a file, or the same path when nothing moves
 export function movePath(p) {
   if (/(^|\/)META-INF\/neoforge\.mods\.toml$/.test(p)) return p.replace(/neoforge\.mods\.toml$/, 'mods.toml');
-  const m = /^((?:.*\/)?data\/[^/]+\/)(.+)$/.exec(p);
+  const m = /^((?:.*?\/)??data\/[^/]+\/)(.+)$/.exec(p);
   if (!m) return p;
   for (const [from, to] of FOLDERS) {
     if (m[2].startsWith(`${from}/`)) return m[1] + to + m[2].slice(from.length);
@@ -70,24 +73,28 @@ export function cRefs(text) {
 }
 
 export class TagMapError extends Error {}
+const C_ID = /^c:[a-z0-9_./-]+$/;
+const TARGET_ID = /^(?!c:)[a-z0-9_.-]+:[a-z0-9_./-]+$/; // a forge: or vanilla tag id, no leading #
 export function loadTagMap(file) {
   const bad = (m) => { throw new TagMapError(m); };
   let j;
-  try { j = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { bad(`cannot read the tag map: ${e.message}`); }
+  try { j = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { bad(`cannot read the tag map: ${e.message.replace(/[^\x20-\x7e]/g, '?')}`); }
   if (!j || typeof j !== 'object' || Array.isArray(j)) bad('top level must be an object');
   for (const k of Object.keys(j)) if (k !== 'portShipped' && k !== 'tags') bad(`unknown top-level key "${k}"`);
+  if (j.portShipped !== undefined && !Array.isArray(j.portShipped)) bad('portShipped must be an array of c: tag strings');
+  if (j.tags !== undefined && (!j.tags || typeof j.tags !== 'object' || Array.isArray(j.tags))) bad('tags must be an object');
   const shipped = new Set();
-  for (const t of j.portShipped ?? []) { if (typeof t !== 'string' || !t.startsWith('c:')) bad(`portShipped entry must be a c: tag string: ${JSON.stringify(t)}`); shipped.add(t); }
+  for (const t of j.portShipped ?? []) { if (typeof t !== 'string' || !C_ID.test(t)) bad(`portShipped entry must be a c: tag id: ${JSON.stringify(t)}`); shipped.add(t); }
   const mapped = new Map();
   for (const [tag, v] of Object.entries(j.tags ?? {})) {
-    if (!tag.startsWith('c:')) bad(`tags key must be a c: tag: ${tag}`);
+    if (!C_ID.test(tag)) bad(`tags key must be a c: tag id: ${tag}`);
     if (shipped.has(tag)) bad(`${tag} is both on portShipped and in tags`);
-    if (typeof v === 'string') { if (v.startsWith('c:') || !v.includes(':')) bad(`${tag}: target must be a forge: or vanilla tag id`); mapped.set(tag, v); }
-    else if (v && typeof v === 'object') {
+    if (typeof v === 'string') { if (!TARGET_ID.test(v)) bad(`${tag}: target must be a forge: or vanilla tag id without #`); mapped.set(tag, v); }
+    else if (v && typeof v === 'object' && !Array.isArray(v)) {
       const hasTarget = typeof v.target === 'string', ship = v.portShipped === true;
       if (hasTarget === ship) bad(`${tag}: exactly one of target (string) or portShipped: true`);
       if (ship) shipped.add(tag);
-      else { if (v.target.startsWith('c:') || !v.target.includes(':')) bad(`${tag}: target must be a forge: or vanilla tag id`); mapped.set(tag, v.target); }
+      else { if (!TARGET_ID.test(v.target)) bad(`${tag}: target must be a forge: or vanilla tag id without #`); mapped.set(tag, v.target); }
     } else bad(`${tag}: entry must be a string or an object`);
   }
   if (shipped.size + mapped.size === 0) bad('the tag map is empty');
@@ -132,6 +139,7 @@ function gitSource(rev, prefix) {
 
 export function plan(src) {
   const moves = [], keyFiles = [], copyFiles = [], handWork = [];
+  let condFiles = 0, interFiles = 0;
   for (const p of src.files) {
     const to = movePath(p);
     if (to !== p) moves.push([p, to]);
@@ -139,14 +147,25 @@ export function plan(src) {
       const t = src.read(p);
       if (hasNeoforgeKey(t)) { keyFiles.push(p); const h = handWorkIds(t); if (h.length) handWork.push([p, h]); }
       if (hasCopyComponents(t)) copyFiles.push(p);
+      if (t.includes('"neoforge:conditions"')) condFiles++;
+      if (t.includes('"neoforge:intersection"')) interFiles++;
     }
   }
-  return { moves, keyFiles, copyFiles, handWork };
+  return { moves, keyFiles, copyFiles, handWork, condFiles, interFiles };
 }
 
+export class ApplyRefused extends Error {}
 export function apply(dir) {
   const src = dirSource(dir);
   let moved = 0, rewritten = 0;
+  // refuse before touching anything: a destination that exists, or two files moving to one destination
+  const have = new Set(src.files), dest = new Set();
+  for (const p of src.files) {
+    const to = movePath(p);
+    if (to === p) continue;
+    if (have.has(to) || dest.has(to)) throw new ApplyRefused(`${to} already exists or has two sources`);
+    dest.add(to);
+  }
   for (const p of src.files) {
     const abs = path.join(dir, p);
     if (TEXT_EXT.test(p)) {
@@ -156,7 +175,6 @@ export function apply(dir) {
     }
     const to = movePath(p);
     if (to !== p) {
-      if (fs.existsSync(path.join(dir, to))) throw new Error(`refusing to overwrite ${to}`);
       fs.mkdirSync(path.dirname(path.join(dir, to)), { recursive: true });
       fs.renameSync(abs, path.join(dir, to));
       moved++;
@@ -179,7 +197,7 @@ function removeEmpty(d) {
 
 // violations: [kind, file, detail]; kinds: SINGULAR-FOLDER, NEOFORGE-KEY, NEOFORGE-TOML, COPY-COMPONENTS, C-TAG-MAPPED, C-TAG-UNMAPPED
 export function singularExtra(p) {
-  const m = /^(?:.*\/)?data\/[^/]+\/(.+)$/.exec(p);
+  const m = /^(?:.*?\/)??data\/[^/]+\/(.+)$/.exec(p);
   return !!m && EXTRA_SINGULAR.some((s) => m[1].startsWith(`${s}/`));
 }
 
@@ -196,10 +214,13 @@ export function check(dir, tagMap) {
     if (hasNeoforgeKey(t)) v.push(['NEOFORGE-KEY', p, `neoforge: left (${[...new Set(t.match(NEO))].join(', ')})`]);
     if (hasForgeConditionsKey(t)) v.push(['FORGE-CONDITIONS-KEY', p, 'Forge 47 reads "conditions" in recipes and advancements, not "forge:conditions"']);
     if (hasCopyComponents(t)) v.push(['COPY-COMPONENTS', p, 'minecraft:copy_components has no 1.20.1 form']);
-    for (const { hash, tag } of cRefs(t)) {
+    const def = /^(?:.*?\/)??data\/c\/tags\/(?:items|blocks|fluids|entity_types|game_events)\/(.+)\.json$/.exec(p);
+    const refs = cRefs(t);
+    if (def) refs.push({ hash: false, tag: `c:${def[1]}`, def: true });
+    for (const { hash, tag, def: isDef } of refs) {
       if (tagMap.shipped.has(tag)) continue;
-      const shown = `${hash ? '#' : ''}${tag}`;
-      if (tagMap.mapped.has(tag)) v.push(['C-TAG-MAPPED', p, `${shown} is mapped to ${tagMap.mapped.get(tag)}: rewrite it`]);
+      const shown = `${isDef ? 'definition of ' : ''}${hash ? '#' : ''}${tag}`;
+      if (tagMap.mapped.has(tag)) v.push(['C-TAG-MAPPED', p, `${shown} is mapped to ${tagMap.mapped.get(tag)}: ${isDef ? 'drop the definition' : 'rewrite it'}`]);
       else v.push(['C-TAG-UNMAPPED', p, `${shown} is in neither the tag map nor its port-shipped list`]);
     }
   }
@@ -223,7 +244,8 @@ const FIXTURE_MAP = {
 };
 // the 1.20.1-shaped content every planted case starts from: a port-shipped c: tag and a tags/enchantment file must be accepted
 function cleanTree(root) {
-  w(root, 'data/bibliocraft/recipes/ok.json', '{"ingredient":{"tag":"c:feathers"},"other":"#c:feathers"}');
+  w(root, 'data/bibliocraft/recipes/ok.json', '{"ingredient":{"tag":"c:feathers"},"other":"#c:feathers","object_form":"c:strings"}');
+  w(root, 'data/c/tags/items/feathers.json', '{"values":["minecraft:feather"]}'); // a port-shipped tag's definition is accepted
   w(root, 'data/bibliocraft/tags/enchantment/ok.json', '{"values":["minecraft:mending"]}');
   w(root, 'data/bibliocraft/tags/items/ok.json', '{"values":["#forge:ingots/iron"]}');
   w(root, 'META-INF/mods.toml', 'modLoader="javafml"\n');
@@ -246,7 +268,7 @@ function control() {
     const cli = (dir) => spawnSync(process.execPath, [self, '--check', dir, '--tag-map', mapFile], { encoding: 'utf8' });
     // precondition: a 1.21-shaped tree (singular folder, neoforge: key, shipped c: tag, tags/enchantment) converts to a tree that passes
     const conv = path.join(root, 'converted');
-    w(conv, 'data/bibliocraft/recipe/x.json', '{"neoforge:conditions":[],"ingredient":{"tag":"c:feathers"}}');
+    w(conv, 'data/bibliocraft/recipe/x.json', '{"neoforge:conditions":[{"type":"neoforge:mod_loaded","modid":"x"}],"ingredient":{"type":"neoforge:intersection","children":[]},"tag":"c:feathers"}');
     w(conv, 'data/bibliocraft/tags/item/y.json', '{"values":[]}');
     w(conv, 'data/bibliocraft/tags/enchantment/z.json', '{"values":[]}');
     w(conv, 'META-INF/neoforge.mods.toml', 'modLoader="javafml"\n');
@@ -256,6 +278,7 @@ function control() {
     const beforeKinds = new Set([...before.stdout.matchAll(/^VIOLATION (\S+)/gm)].map((m) => m[1]));
     const kept = fs.existsSync(path.join(conv, 'data/bibliocraft/tags/enchantment/z.json')) && fs.existsSync(path.join(conv, 'data/bibliocraft/recipes/x.json')) &&
       fs.existsSync(path.join(conv, 'META-INF/mods.toml')) && /"conditions"/.test(fs.readFileSync(path.join(conv, 'data/bibliocraft/recipes/x.json'), 'utf8')) && !/forge:conditions/.test(fs.readFileSync(path.join(conv, 'data/bibliocraft/recipes/x.json'), 'utf8')) &&
+      fs.readFileSync(path.join(conv, 'data/bibliocraft/recipes/x.json'), 'utf8').includes('"type":"forge:mod_loaded"') && fs.readFileSync(path.join(conv, 'data/bibliocraft/recipes/x.json'), 'utf8').includes('"type":"forge:intersection"') &&
       /"c:feathers"/.test(fs.readFileSync(path.join(conv, 'data/bibliocraft/recipes/x.json'), 'utf8'));
     const pre = before.status !== 0 && ['SINGULAR-FOLDER', 'NEOFORGE-KEY', 'NEOFORGE-TOML'].every((k) => beforeKinds.has(k)) && after.status === 0 && /RESOURCES CLEAN/.test(after.stdout) && kept;
     console.log(`${pre ? 'ok  ' : 'FAIL'} precondition: the 1.21-shaped tree fails, converts, and then passes (c:feathers and tags/enchantment stay)`);
@@ -282,7 +305,32 @@ function control() {
     const badMapFile = path.join(root, 'bad-map.json');
     fs.writeFileSync(badMapFile, JSON.stringify({ portShipped: ['c:feathers'], tags: { 'c:feathers': 'forge:feathers' } }));
     const badMap = spawnSync(process.execPath, [self, '--check', clean, '--tag-map', badMapFile], { encoding: 'utf8' });
+    const vanilla = path.join(root, 'vanilla');
+    cleanTree(vanilla);
+    w(vanilla, 'data/bibliocraft/recipes/v.json', '{"tag":"c:glass_blocks"}');
+    const van = cli(vanilla);
+    const defTree = path.join(root, 'deftree');
+    cleanTree(defTree);
+    w(defTree, 'data/c/tags/items/ingots/iron.json', '{"values":[]}');
+    const dt = cli(defTree);
+    const cacheOnly = path.join(root, 'cacheonly');
+    w(cacheOnly, '.cache/abc', 'x');
+    const conflict = path.join(root, 'conflict');
+    w(conflict, 'data/bibliocraft/recipe/r.json', '{"neoforge:conditions":[]}');
+    w(conflict, 'data/bibliocraft/recipes/r.json', '{}');
+    const cfBefore = fs.readFileSync(path.join(conflict, 'data/bibliocraft/recipe/r.json'), 'utf8');
+    const cf = spawnSync(process.execPath, [self, '--apply', conflict], { encoding: 'utf8' });
+    const cfAfter = fs.readFileSync(path.join(conflict, 'data/bibliocraft/recipe/r.json'), 'utf8');
+    const badMap2 = path.join(root, 'bad-map2.json');
+    fs.writeFileSync(badMap2, JSON.stringify({ portShipped: { 'c:feathers': true } }));
+    const bm2 = spawnSync(process.execPath, [self, '--check', clean, '--tag-map', badMap2], { encoding: 'utf8' });
     const extra = [
+      ['a c: tag mapped to a vanilla tag (object target form) fails as C-TAG-MAPPED', van.status === 1 && /VIOLATION C-TAG-MAPPED/.test(van.stdout)],
+      ['a leftover definition file of a mapped c: tag fails as C-TAG-MAPPED', dt.status === 1 && /VIOLATION C-TAG-MAPPED data\/c\/tags\/items\/ingots\/iron\.json/.test(dt.stdout)],
+      ['a folder holding no data/ file is refused (exit 2)', cli(cacheOnly).status === 2],
+      ['--apply refuses a destination conflict before touching anything (exit 2, REFUSED)', cf.status === 2 && /REFUSED/.test(cf.stdout) && cfBefore === cfAfter],
+      ['a portShipped that is not an array is a TAG MAP FORMAT error, exit 2', bm2.status === 2 && /TAG MAP FORMAT/.test(bm2.stdout)],
+      ['a data/ folder inside a moved path is not mistaken for the root', movePath('data/bibliocraft/recipe/data/minecraft/f.json') === 'data/bibliocraft/recipes/data/minecraft/f.json'],
       ['an unknown neoforge: id is flagged and left in place', oddRun.status !== 0 && /NEOFORGE-KEY/.test(oddRun.stdout) && oddKept === oddAfter],
       ['a forge:conditions key and a 1.21 structure folder are flagged', /FORGE-CONDITIONS-KEY/.test(wk.stdout) && /SINGULAR-FOLDER data\/bibliocraft\/structure/.test(wk.stdout)],
       ['an empty folder is refused (exit 2), not reported clean', cli(emptyDir).status === 2],
@@ -323,7 +371,7 @@ function main(argv) {
     const r = check(path.resolve(dir), tm);
     const v = r.violations;
     console.log(`scanned ${r.files} files, ${r.dataFiles} under data/`);
-    if (r.files === 0) { console.log('NOTHING TO CHECK: the folder holds no file'); return 2; }
+    if (r.dataFiles === 0) { console.log('NOTHING TO CHECK: no file under a data/ folder'); return 2; }
     for (const [kind, file, detail] of v.slice(0, list ? v.length : 50)) console.log(`VIOLATION ${kind} ${file}: ${detail}`);
     if (v.length > 50 && !list) console.log(`... ${v.length - 50} more (use --list)`);
     console.log(v.length ? `RESOURCES NOT CLEAN ${v.length} violation(s)` : 'RESOURCES CLEAN');
@@ -332,7 +380,8 @@ function main(argv) {
   if (argv.includes('--apply')) {
     const dir = arg(argv, '--apply');
     if (!dir) { console.error('usage: --apply <dir>'); return 2; }
-    const r = apply(path.resolve(dir));
+    let r;
+    try { r = apply(path.resolve(dir)); } catch (e) { if (e instanceof ApplyRefused) { console.log(`REFUSED: ${e.message}`); return 2; } throw e; }
     console.log(`APPLIED ${r.moved} file(s) moved, ${r.rewritten} file(s) with neoforge: keys rewritten`);
     return 0;
   }
@@ -371,8 +420,8 @@ function main(argv) {
         console.log(`${same ? 'ok  ' : 'FAIL'} folder ${folder}: dry run ${byFolder.get(folder) ?? 0}, API-DELTA ${key} ${deltaCount(md, key)}`);
         return same;
       }) && !byFolder.has('tags/enchantment');
-      const want = { singularFolderFiles: deltaCount(md, 'singularFolderFiles'), neoforgeKeyFiles: deltaCount(md, 'neoforgeKeyFiles'), copyComponents: deltaCount(md, 'copyComponents') };
-      const got = { singularFolderFiles: p.moves.length, neoforgeKeyFiles: p.keyFiles.length, copyComponents: p.copyFiles.length };
+      const want = { singularFolderFiles: deltaCount(md, 'singularFolderFiles'), neoforgeKeyFiles: deltaCount(md, 'neoforgeKeyFiles'), copyComponents: deltaCount(md, 'copyComponents'), neoforgeConditions: deltaCount(md, 'neoforgeConditions'), neoforgeIntersection: deltaCount(md, 'neoforgeIntersection') };
+      const got = { singularFolderFiles: p.moves.length, neoforgeKeyFiles: p.keyFiles.length, copyComponents: p.copyFiles.length, neoforgeConditions: p.condFiles, neoforgeIntersection: p.interFiles };
       let ok = perOk;
       for (const k of Object.keys(want)) {
         const same = want[k] === got[k];
