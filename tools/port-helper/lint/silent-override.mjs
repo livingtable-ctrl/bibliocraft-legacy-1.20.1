@@ -177,6 +177,7 @@ function control() {
     fs.mkdirSync(path.join(root, 'nojava'));
     cases.push(['an explicit folder with no Java file is an error (exit 2), never SILENT-OVERRIDE OK 0 files', runA([path.join(root, 'nojava')]).status === 2]);
     cases.push(['the accepted entry needs a path boundary: XPrintingTableTank.java is still flagged', (() => { const d = path.join(root, 'acc3/content/printingtable'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'XPrintingTableTank.java'), w('public void loadAdditional(CompoundTag t) {}')); return runA([path.join(root, 'acc3')]).stdout.includes('XPrintingTableTank.java:'); })()]);
+    cases.push(['a valueless typo option (--controll) is an error (exit 2), never ignored', runA(['--root', tree, '--controll']).status === 2]);
     cases.push(['--plant on a missing file is an error (exit 2)', runA(['--plant', path.join(tree, 'none.java')]).status === 2]);
     const covered = new Set(BAD.map((b) => b[0]));
     cases.push(['every rule id of the signature table has a planted fault', RULES.every((r) => covered.has(r.id))]);

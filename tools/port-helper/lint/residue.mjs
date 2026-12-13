@@ -14,28 +14,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PATTERNS } from './patterns.mjs';
-import { callArgs } from './java-decls.mjs';
 import { displayPath, lineOf, ownedFiles, parseArgs, reportControl, repoRoot, rmDir, targetFiles, tmpDir, upstreamFiles } from './lib.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const GENERATOR = 'port/tools/measure-delta.mjs';
 const scanned = PATTERNS.filter((p) => p.scan);
 
-// Rows that need the arguments of a call (balanced brackets) instead of a regex: each returns [{ index, text }].
-const FN = {
-  S5: (text) => [
-    ...callArgs(text, 'serializeNBT').filter((c) => c.args.length >= 1 && c.args[0] !== '').map((c) => ({ index: c.index, text: 'serializeNBT(' + c.args.join(', ') + ')' })),
-    ...callArgs(text, 'deserializeNBT').filter((c) => c.args.length >= 2).map((c) => ({ index: c.index, text: 'deserializeNBT(' + c.args.join(', ') + ')' })),
-  ],
-  L6: (text) => callArgs(text, 'openMenu').filter((c) => c.args.length >= 2).map((c) => ({ index: c.index, text: 'openMenu(' + c.args.join(', ') + ')' })),
-  T5: (text) => callArgs(text, 'hurtAndBreak').filter((c) => c.args.length >= 3 && /EquipmentSlot|getSlotForHand/.test(c.args[2]) && !/->|::/.test(c.args[2])).map((c) => ({ index: c.index, text: 'hurtAndBreak(' + c.args.join(', ') + ')' })),
-};
-
 export function scanText(text) {
   const hits = [];
   for (const p of scanned) {
-    if (p.scanRe || !p.fn) for (const m of text.matchAll(p.scanRe ?? p.re)) hits.push({ id: p.id, line: lineOf(text, m.index), text: m[0].trim() });
-    if (p.fn) for (const h of FN[p.id](text)) hits.push({ id: p.id, line: lineOf(text, h.index), text: h.text.replace(/\s+/g, ' ').slice(0, 100) });
+    for (const m of text.matchAll(p.scanRe ?? p.re)) hits.push({ id: p.id, line: lineOf(text, m.index), text: m[0].trim() });
   }
   return hits.sort((a, b) => a.line - b.line || (a.id < b.id ? -1 : 1));
 }
@@ -111,7 +99,7 @@ function compare(sha, deltaPath) {
     problems.push(...compareRows(rows, parseDelta(fs.readFileSync(path.resolve(deltaPath), 'utf8'))));
     for (const r of rows) {
       const p = PATTERNS.find((x) => x.id === r.id);
-      console.log(`AD-${r.id}: ${r.files.length} files, ${r.occ} matches${p.scanRe || p.fn ? ` (scanned, narrowed: ${p.reason})` : p.scan ? ' (scanned)' : ` (not scanned: ${p.reason})`}`);
+      console.log(`AD-${r.id}: ${r.files.length} files, ${r.occ} matches${p.scanRe ? ` (${p.reason})` : p.scan ? ' (scanned)' : ` (not scanned: ${p.reason})`}`);
     }
   } catch (e) { console.error(`RESIDUE ERROR: ${e.message}`); return 2; }
   if (problems.length) { for (const p of problems) console.error(`MISMATCH ${p}`); console.error('RESIDUE COUNTS DIFFER FROM API-DELTA'); return 1; }
@@ -131,7 +119,6 @@ const SAMPLES = {
   N4: ['var a = ItemStack.STREAM_CODEC;', 'var a = BlockPos.STREAM_CODEC;', 'var a = GlobalPos.STREAM_CODEC;', 'var a = ComponentSerialization.STREAM_CODEC;', 'var a = ResourceLocation.STREAM_CODEC;', 'var a = UUIDUtil.STREAM_CODEC;', 'var a = Ingredient.CONTENTS_STREAM_CODEC;', 'var a = FluidStack.OPTIONAL_STREAM_CODEC;', 'var a = Style.Serializer.STREAM_CODEC;', 'var a = ResourceKey.STREAM_CODEC;'],
   N6: ['import net.minecraft.network.RegistryFriendlyByteBuf;'],
   S4: ['var s = ItemStack.parse(p, t);', 'var s = ItemStack.parseOptional(p, t);'],
-  S5: ['var t = h.serializeNBT(provider);', 'h.deserializeNBT(provider, tag);', 'h.deserializeNBT(level.registryAccess(), tag);', 'h.deserializeNBT(a.b(c(d)), tag);', 'var t = h.serializeNBT(level.registryAccess());'],
   I2: ['ItemInteractionResult r = null;'],
   R1: ['RecipeInput in;', 'CraftingInput in;'],
   R2: ['RecipeHolder<Recipe<?>> h;', 'list.map(RecipeHolder::value);', 'import net.minecraft.world.item.crafting.RecipeHolder;'],
@@ -149,7 +136,7 @@ const SAMPLES = {
   L3: ['BlockCapability<X, Y> c;', 'ItemCapability<X, Y> c;', 'var h = s.getItemCapability(c);', 'var h = s.getFluidCapability(c);', 'var h = level.getCapability(Capabilities.ItemHandler.BLOCK, pos);', 'var h = Capabilities.FluidHandler.ITEM;', 'var h = Capabilities.EnergyStorage.BLOCK;'],
   L4: ['ItemAbility a;', 'var a = ItemAbilities.AXE_STRIP;'],
   L5: ['ModConfigSpec s;', 'IConfigScreenFactory f;', 'ConfigurationScreen c;'],
-  L6: ['IMenuTypeExtension.create(Menu::new);', 'player.openMenu(provider, buf -> buf.writeInt(1));', 'player.openMenu(new SimpleMenuProvider(a, b), (buf) -> {});', 'sp.openMenu(new SimpleMenuProvider((id, inv, p) -> new Menu(id, inv, h), getDescription()), buf -> buf.writeEnum(h));'],
+  L6: ['IMenuTypeExtension.create(Menu::new);'],
   L7: ['import net.minecraft.testframework.Foo;'],
   L8: ['var p = Properties.ofFullCopy(b);', 'var p = Properties.ofLegacyCopy(b);'],
   L9: ['public MapCodec<X> codec() { return C; }', 'var c = simpleCodec(X::new);'],
@@ -159,7 +146,7 @@ const SAMPLES = {
   T1: ['SynchedEntityData.Builder b;', 'var v = getPassengerAttachmentPoint(e, d, s);', 'var v = getPassengerRidingPosition(e);', 'var v = getVehicleAttachmentPoint(e);', 'var g = getDefaultGravity();', 'EntityAttachment a;'],
   T2: ['void tip(Item.TooltipContext c) {}'],
   T4: ['JukeboxSong s;', 'JukeboxPlayable p;'],
-  T5: ['var b = ItemStack.isSameItemSameComponents(a, c);', 'var b = stack.transmuteCopy(item, 1);', 'stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);', 'stack.hurtAndBreak(stack.getCount(), player, LivingEntity.getSlotForHand(hand));', 'stack.hurtAndBreak(1, getPlayer(x), EquipmentSlot.MAINHAND);', 'stack.hurtAndBreak(1, player, hand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);'],
+  T5: ['var b = ItemStack.isSameItemSameComponents(a, c);', 'var b = stack.transmuteCopy(item, 1);'],
   T6: ['PotionContents pc;'],
   J2: ['var v = Math.clamp(a, 0, 1);'],
   J3: ['return switch (o) { case String s -> s; default -> ""; };', 'return switch (o) { case null -> 0; default -> 1; };', 'switch (o) { case String s: break; }', 'if (o instanceof Point(var x, var y)) {}'],
@@ -191,6 +178,8 @@ class Clean implements RecipeHolder {
     var c2 = level.getCapability(ForgeCapabilities.FLUID_HANDLER, pos); player.openMenu(provider); player.openMenu(new SimpleMenuProvider(a, b));
     Particle p0; p0.setColor(1f, 1f, 1f); Minecraft.getInstance().setOverlay(o); buf.vertex(1, 2, 3).uv(0, 0);
     void save2(Consumer<FinishedRecipe> out, RecipeBuilder b) {} int e = EnchantmentHelper.getItemEnchantmentLevel(en, st); var j = JukeboxBlockEntity.class;
+    int tm = EnchantmentHelper.getTagEnchantmentLevel(en, st); Class<?> ec = EnchantmentHelper.class; var q = h.serializeNBT(provider); h.deserializeNBT(provider, tag);
+    player.openMenu(provider, buf -> buf.writeInt(1)); stack.hurtAndBreak(1, p, EquipmentSlot.MAINHAND);
     event.getComponents().add(x); stack.hurtAndBreak(1, p, pl -> pl.broadcastBreakEvent(hand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND));
     var tg = Tags.Items.INGOTS_IRON; var rd = Tags.Items.RODS_WOODEN; var own2 = BCTags.Items.STRINGS; var fl = Tags.Fluids.MILK;
     // AD-C4 note: a comment that cites the AD id only
@@ -199,7 +188,7 @@ class Clean implements RecipeHolder {
 `;
 
 // The public methods of EnchantmentHelper in the 1.20.1 jar (javap): a call to any of them is legal and must not be flagged by row E2.
-const EH_LEGAL = 'deserializeEnchantments doPostDamageEffects doPostHurtEffects enchantItem filterCompatibleEnchantments getAvailableEnchantmentResults getBlockEfficiency getDamageBonus getDamageProtection getDepthStrider getEnchantmentCost getEnchantmentId getEnchantmentLevel getEnchantments getFireAspect getFishingLuckBonus getFishingSpeedBonus getItemEnchantmentLevel getKnockbackBonus getLoyalty getMobLooting getRandomItemWith getRespiration getRiptide getSneakingSpeedBonus getSweepingDamageRatio hasAquaAffinity hasBindingCurse hasChanneling hasFrostWalker hasSilkTouch hasSoulSpeed hasVanishingCurse isEnchantmentCompatible runIterationOnInventory runIterationOnItem selectEnchantment setEnchantmentLevel setEnchantments storeEnchantment'.split(' ');
+const EH_LEGAL = 'getTagEnchantmentLevel deserializeEnchantments doPostDamageEffects doPostHurtEffects enchantItem filterCompatibleEnchantments getAvailableEnchantmentResults getBlockEfficiency getDamageBonus getDamageProtection getDepthStrider getEnchantmentCost getEnchantmentId getEnchantmentLevel getEnchantments getFireAspect getFishingLuckBonus getFishingSpeedBonus getItemEnchantmentLevel getKnockbackBonus getLoyalty getMobLooting getRandomItemWith getRespiration getRiptide getSneakingSpeedBonus getSweepingDamageRatio hasAquaAffinity hasBindingCurse hasChanneling hasFrostWalker hasSilkTouch hasSoulSpeed hasVanishingCurse isEnchantmentCompatible runIterationOnInventory runIterationOnItem selectEnchantment setEnchantmentLevel setEnchantments storeEnchantment'.split(' ');
 
 // Upstream files whose measured match of a scanned row is legal 1.20.1 / Seam Kit code, per row: file -> reason. Empty when no such file exists.
 const LEGAL_UPSTREAM = {
@@ -207,11 +196,12 @@ const LEGAL_UPSTREAM = {
   L2: { reason: 'the matches are the mod\'s own *DeferredHolder classes, which the port keeps (T8); a Neo DeferredHolder/Block/Item or DeferredRegister.Blocks form is flagged', files: ['main:client/jei/BCJeiPlugin.java', 'main:content/seat/SeatBackItem.java', 'main:util/block/ColoredWoodTypeBlockItem.java', 'main:util/block/WoodTypeBlockItem.java'] },
   L10: { reason: 'IEventBus, addListener( and the @EventBusSubscriber annotation exist in Forge 47 (as Mod.EventBusSubscriber); the NeoForge import of the bare annotation is flagged by row L1', files: ['api:api/lockandkey/RegisterLockAndKeyBehaviorEvent.java', 'api:api/woodtype/RegisterBibliocraftWoodTypesEvent.java', 'data:datagen/BCDatagen.java', 'main:Bibliocraft.java', 'main:client/BCClientEventHandler.java', 'main:client/BibliocraftClient.java', 'main:init/BCBlockEntities.java', 'main:init/BCBlocks.java', 'main:init/BCCreativeTabs.java', 'main:init/BCDataComponents.java', 'main:init/BCEntities.java', 'main:init/BCItems.java', 'main:init/BCMenus.java', 'main:init/BCRecipes.java', 'main:init/BCRegistries.java', 'main:init/BCSoundEvents.java'] },
   L11: { reason: 'IFluidHandler and FluidStack exist in Forge 47; their net.neoforged imports are flagged by row L1', files: ['main:content/printingtable/PrintingTableBlockEntity.java', 'main:content/printingtable/PrintingTableTank.java'] },
-  T5: { reason: 'InteractionResultHolder.consume( is a vanilla 1.20.1 method, not the 1.21 ItemStack consume', files: ['main:content/slottedbook/SlottedBookItem.java'] },
+  T5: { reason: 'InteractionResultHolder.consume( is a vanilla 1.20.1 method, not the 1.21 ItemStack consume (SlottedBookItem); the 1.21 hurtAndBreak EquipmentSlot form is left to javac, R5-19 (AbstractFancySignBlock)', files: ['main:content/slottedbook/SlottedBookItem.java', 'main:content/fancysign/AbstractFancySignBlock.java'] },
+  L6: { reason: 'the two-argument openMenu with a buffer consumer is left to javac, R5-19', files: ['main:content/slottedbook/SlottedBookItem.java', 'main:util/BCUtil.java'] },
 };
 
 // The scanned set, pinned a second time so that dropping a row from the table in patterns.mjs fails the control (a change needs both places and a review).
-const PINNED = 'C3 C4 C6 C7 N1 N2 N3 N4 N6 S4 S5 I2 R1 R2 R5 R6 E2 G1 G2 G5 G6 G9 G10 L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12 T1 T2 T4 T5 T6 J2 J3 D1';
+const PINNED = 'C3 C4 C6 C7 N1 N2 N3 N4 N6 S4 I2 R1 R2 R5 R6 E2 G1 G2 G5 G6 G9 G10 L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12 T1 T2 T4 T5 T6 J2 J3 D1';
 
 function run(args) {
   try { return { status: 0, stdout: execFileSync(process.execPath, [SELF, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) }; }
@@ -262,6 +252,10 @@ function control() {
     cases.push(['an unknown option (a typo such as --owns-form) is an error (exit 2), never a pass', run(['--root', tree, '--owns-form', 'x']).status === 2]);
     fs.mkdirSync(path.join(root, 'nojava'));
     cases.push(['an explicit folder with no Java file is an error (exit 2), never RESIDUE OK 0 files', run([path.join(root, 'nojava')]).status === 2]);
+    cases.push(['R5-16: a mark that names the AD id passes (no 1.21 name on the line)', scanText('    foo(); // API-DIFF AD-N4: Seam Kit codec').length === 0]);
+    cases.push(['R5-16: a bare 1.21 name elsewhere on a line that also holds a mark is still flagged', scanText('    var a = BlockPos.STREAM_CODEC; // API-DIFF AD-N4').some((h) => h.id === 'N4')]);
+    cases.push(['R5-16: the heading-plus-API-name mark form passes for an API name no scanned row covers', scanText('    var a = Foo.bar(); // API-DIFF Registration: DeferredRegister.create').length === 0]);
+    cases.push(['a valueless typo option (--controll) is an error (exit 2), never ignored', run(['--root', tree, '--controll']).status === 2]);
     cases.push(['E2: a call to every EnchantmentHelper method that exists in 1.20.1 is not flagged', EH_LEGAL.every((n) => scanText(`var x = EnchantmentHelper.${n}(a, b);`).every((h) => h.id !== 'E2'))]);
     cases.push(['E2: a call to an EnchantmentHelper method 1.20.1 lacks (modifyDurabilityToRepairFromXp) is flagged', scanText('var i = EnchantmentHelper.modifyDurabilityToRepairFromXp(level, stack, 1);').some((h) => h.id === 'E2')]);
     cases.push(['N1 and N2 are told apart: a StreamCodec import is flagged only as AD-N1, a ByteBufCodecs import only as AD-N2', (() => { const a = scanText('import net.minecraft.network.codec.StreamCodec;'), b = scanText('import net.minecraft.network.codec.ByteBufCodecs;'); return a.length === 1 && a[0].id === 'N1' && b.length === 1 && b[0].id === 'N2'; })()]);
