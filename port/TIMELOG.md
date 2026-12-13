@@ -36,13 +36,15 @@ Built by `node tools/port-helper/timelog/timelog.mjs aggregate` from `port/timel
 | L7 | 0 | 0 | 0 | 0 | 0 |
 | L8 | 0 | 0 | 0 | 0 | 0 |
 | X1 | 0 | 0 | 0 | 0 | 0 |
-| OTHER | 14 | 185 | 0 | 0 | 185 |
-| Total | 14 | 185 | 0 | 0 | 185 |
+| OTHER | 19 | 246 | 0 | 0 | 246 |
+| Total | 19 | 246 | 0 | 0 | 246 |
 
 ## Minutes per task
 
 | Task | Sessions | Minutes |
 |---|---|---|
 | T1 | 2 | 50 |
+| T2 | 1 | 15 |
 | T3 | 7 | 111 |
+| T4 | 4 | 46 |
 | T5 | 5 | 24 |
