@@ -4,20 +4,20 @@ OWNS: tools/port-helper/resources/**, port/tasks/T4-resource-script/**, port/tim
 
 Scope: A Node script that renames singular datapack folders to 1.20.1's plural ones (`recipe/`, `loot_table/`, `advancement/`, `tags/item`, `tags/block`; `tags/enchantment` stays singular), rewrites `neoforge:` keys to `forge:` and `neoforge.mods.toml` to `mods.toml`, with a dry-run list; its `--check --tag-map` mode later proves the datagen output has no 1.21 shape left; a `c:` tag passes only when it is on `tag-map.json`'s port-shipped list (kept as `c:` with 1.21.1's contents, Q10); a `c:` tag mapped to `forge:` or vanilla, or one in neither the map nor the list, fails. Stage B, wave 1. Needs: T1; T5 for the TIMELOG gate. Model Sonnet / medium (R1), tier mechanical, 0.4 pd, claims: none (Node only). Run from the port repository root: `node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-check.mjs" --cwd . port/tasks/T4-resource-script/GATES.md`; a Gradle gate runs only while the claim file names this chat (R8). Gate text is the coordinator's (R18).
 
-- [ ] G0: this ledger states outcomes that can fail
+- [x] G0: this ledger states outcomes that can fail
   CHECK: node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-lint.mjs" port/tasks/T4-resource-script/GATES.md
   EXPECT: LINT OK
-  EVIDENCE: pending
+  EVIDENCE: automatic-evidence=v1; definition-sha256=767380ec1edbe17267de84b7e15123529fcd6210abddd8bbea5a6f87691219ee; exit=0; EXPECT=matched; output-sha256=48630b7361dd44ee870917b12c3d19b9d7bdea738aaca16bb04d4cab83b772d2; output-bytes=8; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
-- [ ] G1: its dry run over the upstream generated data (git 52b2346) lists exactly the folder moves and `neoforge:` key files that port/API-DELTA.md measured (singularFolderFiles, neoforgeKeyFiles)
+- [x] G1: its dry run over the upstream generated data (git 52b2346) lists exactly the folder moves and `neoforge:` key files that port/API-DELTA.md measured (singularFolderFiles, neoforgeKeyFiles)
   CHECK: node tools/port-helper/resources/resources.mjs --dry-run --upstream 52b2346 --compare port/API-DELTA.md
   EXPECT: DRY RUN MATCHES API-DELTA
-  EVIDENCE: pending
+  EVIDENCE: automatic-evidence=v1; definition-sha256=320e567c2baef2f170384e74ecb81688a7dd60a8e6d8af88b0858e9ec893b9ff; exit=0; EXPECT=matched; output-sha256=8f1b822e46a9b5174054fa4e313d060a719bd427d1ed1cfa083ebac660dbaf97; output-bytes=2935; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
-- [ ] G2: planted faults: `--check --tag-map <fixture map>` fails on a temp tree holding one singular folder, one `neoforge:` key, one `minecraft:copy_components`, one `#c:` tag that the map sends to `forge:`, and one `c:` tag that is in neither the map nor its port-shipped list; it passes on the converted tree, where a `c:` tag on the port-shipped list (Q10) and `tags/enchantment` stay
+- [x] G2: planted faults: `--check --tag-map <fixture map>` fails on a temp tree holding one singular folder, one `neoforge:` key, one `minecraft:copy_components`, one `#c:` tag that the map sends to `forge:`, and one `c:` tag that is in neither the map nor its port-shipped list; it passes on the converted tree, where a `c:` tag on the port-shipped list (Q10) and `tags/enchantment` stay
   CHECK: node tools/port-helper/resources/resources.mjs --control
   EXPECT: CONTROL OK 5/5
-  EVIDENCE: pending
+  EVIDENCE: automatic-evidence=v1; definition-sha256=b2e0b0b8a2466afcdf7ead3391deded571c5325d0a8de2e56293e255807a8ed7; exit=0; EXPECT=matched; output-sha256=dfa916570809ba82b0ef654765c3b7d458b2f2b6ac3e6083f5f0ced62eb023e6; output-bytes=915; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
 - [ ] G3: port/timelog/T4.md logs every work session of this task by rule id, minutes, sites and who did the edit
   CHECK: node tools/port-helper/timelog/timelog.mjs check --task T4
