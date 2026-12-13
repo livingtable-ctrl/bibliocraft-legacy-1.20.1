@@ -31,7 +31,7 @@ function reportControl(label, cases, expected = cases.length, log = console.log)
   return good ? 0 : 1;
 }
 
-const UTF8 = new TextDecoder('utf-8', { fatal: true });
+const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const readText = (f) => UTF8.decode(fs.readFileSync(f));
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TABLE_FILE = path.join(HERE, 'mapping-table.json');
@@ -235,6 +235,15 @@ function selftest(log, a) {
   { const root = tmpDir('rewrite-mask'); try {
       fs.writeFileSync(path.join(root, 'M.java'), 'package d;\nimport net.minecraft.core.BlockPos;\nclass M { String s = "BlockPos.STREAM_CODEC"; // BlockPos.STREAM_CODEC\n /* BlockPos.STREAM_CODEC */ }\n');
       const h = hashTree(root); const r = realImpl([root, '--apply']); cases.push(['constants inside strings and comments are left alone', hashTree(root) === h && r.code === 0]);
+    } finally { rmDir(root); } }
+  // fully qualified K1 name, nested/static wildcards, and a BOM
+  { const root = tmpDir('rewrite-forms2'); try {
+      const p = path.join(root, 'G.java'); fs.writeFileSync(p, 'package d;\nimport net.minecraft.network.protocol.common.custom.CustomPacketPayload.*;\nimport static net.minecraft.resources.ResourceLocation.*;\nclass G { Object a = net.minecraft.network.codec.StreamCodec.unit(null); }\n');
+      const r = realImpl([root, '--apply']);
+      cases.push(['a fully qualified K1 name, a nested-type wildcard and a static wildcard of ResourceLocation are reported', /fully qualified StreamCodec \(K1\)/.test(r.text) && /nested types of CustomPacketPayload/.test(r.text) && /static import of ResourceLocation factories/.test(r.text)]);
+      const b = path.join(root, 'B.java'); const bom = Buffer.from('\uFEFFpackage d;\nimport net.minecraft.core.BlockPos;\nclass B { Object c = BlockPos.STREAM_CODEC; }\n');
+      fs.writeFileSync(b, bom); realImpl([root, '--apply']); const back = fs.readFileSync(b);
+      cases.push(['a leading BOM survives --apply', back[0] === 0xEF && back[1] === 0xBB && back.includes('SeamCodecs.BLOCK_POS')]);
     } finally { rmDir(root); } }
   // line-broken constants, nested imports, and forms that must be reported, not silently skipped
   { const root = tmpDir('rewrite-forms'); try {

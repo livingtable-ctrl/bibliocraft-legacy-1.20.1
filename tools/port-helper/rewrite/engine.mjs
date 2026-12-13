@@ -19,6 +19,8 @@ export function rewriteSource(src, table) {
   const k1Prefix = (name) => { for (const from of k1From.keys()) if (name === from || name.startsWith(`${from}.`)) return from; return null; };
   for (const im of imports) {
     if (im.wild && !im.isStatic) {
+      const nested = k1Prefix(im.name);
+      if (nested) { warnings.push(`line ${lineOf(im.start)}: wildcard import of the nested types of ${lastSeg(nested)} (K1): replace it by single imports`); continue; }
       for (const from of k1From.keys()) {
         const pkg = from.slice(0, from.lastIndexOf('.'));
         if (pkg === im.name) { warnings.push(`line ${lineOf(im.start)}: wildcard import of ${im.name} may hide ${lastSeg(from)} (K1): replace it by single imports`); break; }
@@ -27,7 +29,7 @@ export function rewriteSource(src, table) {
     }
     const cls = k1Prefix(im.name);
     if (!cls) {
-      if (im.isStatic && /^net\.minecraft\.resources\.ResourceLocation\.(\w+|\*)$/.test(im.name) && /\.(fromNamespaceAndPath|parse|withDefaultNamespace|\*)$/.test(im.name)) warnings.push(`line ${lineOf(im.start)}: static import of a ResourceLocation factory (K4): bare calls are not rewritten`);
+      if (im.isStatic && (im.name === K4_FQ ? im.wild : new RegExp(`^${K4_FQ.replace(/\./g, '\\.')}\\.(${Object.keys(K4).join('|')})$`).test(im.name))) warnings.push(`line ${lineOf(im.start)}: static import of ResourceLocation factories (K4): bare calls are not rewritten`);
       continue;
     }
     if (im.raw !== im.name) { warnings.push(`line ${lineOf(im.start)}: ${im.name} not rewritten: whitespace or a comment inside the import name`); continue; }
@@ -75,7 +77,7 @@ export function rewriteSource(src, table) {
   for (const m of used('(?<![\\w.$])ResourceLocation\\s*::\\s*(fromNamespaceAndPath|parse|withDefaultNamespace)\\b')) warnings.push(`line ${lineOf(m.index)}: method reference ${m[0].replace(/\\s+/g, '')} (K4): needs a person`);
   for (const m of used(`(?<![\\w$])net\\s*\\.\\s*minecraft\\s*\\.\\s*resources\\s*\\.\\s*ResourceLocation\\s*\\.\\s*(${Object.keys(K4).join('|')})(?=\\s*\\()`)) warnings.push(`line ${lineOf(m.index)}: fully qualified ResourceLocation factory (K4): needs a person`);
   for (const rule of K3) for (const m of used(`(?<![\\w$])${rule.fq.slice(0, rule.fq.lastIndexOf('.')).replace(/\./g, '\\s*\\.\\s*')}\\s*\\.\\s*${rule.re}`)) warnings.push(`line ${lineOf(m.index)}: fully qualified ${rule.cls} constant (K3): needs a person`);
-  for (const from of k1From.keys()) for (const m of used(`(?<![\\w$])${from.replace(/\./g, '\\\\s*\\\\.\\\\s*')}(?![\\w$])`)) if (!imports.some((i) => i.start <= m.index && m.index < i.end)) warnings.push(`line ${lineOf(m.index)}: fully qualified ${lastSeg(from)} (K1): needs a person`);
+  for (const from of k1From.keys()) for (const m of used(`(?<![\\w$])${from.replace(/\./g, '\\s*\\.\\s*')}(?![\\w$])`)) if (!imports.some((i) => i.start <= m.index && m.index < i.end)) warnings.push(`line ${lineOf(m.index)}: fully qualified ${lastSeg(from)} (K1): needs a person`);
 
   // Names Seam Kit does not mirror one-to-one.
   for (const [name, why] of Object.entries(MANUAL_NAMES)) {
