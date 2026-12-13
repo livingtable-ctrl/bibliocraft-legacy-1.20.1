@@ -29,8 +29,8 @@ Scope: Run the rewrite script (`--apply`) over `forge/src/**` and the resource s
   EXPECT: CONTROL OK audit
   EVIDENCE: pending
 
-- [ ] G5: a baseline of javac errors per file is recorded in port/notes/T7/baseline-errors.txt from a real compile run
-  CHECK: node tools/run-gradle.mjs --task T7 --allow-fail :forge:compileJava && node tools/owned-errors.mjs --task T7 --baseline port/notes/T7/baseline-errors.txt
+- [ ] G5: a baseline of javac errors per file, in every source set (main, api, data and test, each compile task really ran), is recorded in port/notes/T7/baseline-errors.txt from a real compile run
+  CHECK: node tools/run-gradle.mjs --task T7 --allow-fail :forge:compileJava :forge:compileApiJava :forge:compileDataJava :forge:compileTestJava && node tools/owned-errors.mjs --task T7 --all-source-sets --baseline port/notes/T7/baseline-errors.txt
   EXPECT: /BASELINE RECORDED \d+ errors in \d+ files/
   EVIDENCE: pending
 
