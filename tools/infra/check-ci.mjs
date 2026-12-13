@@ -19,6 +19,23 @@
 //  - the compile-errors switch under a lowercase env key, a build.gradle guard hidden in a /* */ comment or a dead block, and how compileErrorsExpected is defined
 //    (the check reads the guard's text only; whether Gradle refuses is proven at T18);
 //  - two text-only narrowings against the committed checker: a `# java-version: 21` comment and `run: echo java-version: 21` pass; neither changes the Java used.
+// CI SCOPE (task "CI scope", owner decision 2026-12-13): CI judges only the files of finished porting tasks (tools/infra/ci-scope.mjs). Every new shape is a marked
+// condition with a planted fault: cond:scope-one/scope-run/scope-off/scope-order (the `id: scope` step runs ci-scope.mjs status, plain, once per job, before every step
+// that reads it), cond:if-form (Build and GameTests carry exactly `if: steps.scope.outputs.full == 'true'`, the scoped compile exactly `!= 'true'`), cond:result-always (now
+// exactly `always() && steps.scope.outputs.full == 'true'`), cond:no-compile and cond:compile-job (a scoped compile step exists, in every job with a strict build),
+// cond:marker-env (BIBLIOCRAFT_CI_SCOPED_COMPILE is refused in the workflow text like BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED) and cond:guard-* (the build.gradle guard, below).
+// Judged by ci-scope.mjs: T8-T17 (a task is merged once its review.md exists or was ever added in HEAD's history; a later delete does not un-merge it, planted case in its control).
+// NOT judged by design: T7 (OWNS forge/src/**, a whole-tree sweep, would judge everything the moment it merged) and T22 (OWNS forge/src/main/java/**, covered by the owners
+// above, its tests sit under T17). CI is strict once T8-T18 have all merged (ruling R5-20, option A: the strict build is proven on T18's own branch).
+// WHAT NOW PASSES THAT WAS REFUSED BEFORE (each is needed by the design; everything else refused before is refused still):
+//  1. `if: steps.scope.outputs.full == 'true'` on the strict Build and GameTests steps, and `if: always() && steps.scope.outputs.full == 'true'` on the result check
+//     (before, only `always()` on them; the old forms are now refused on those steps): the strict steps are skipped by design while the tree is half ported, and required again
+//     with no code change once ci-scope.mjs sees T8-T18 merged;
+//  2. `node tools/infra/ci-scope.mjs lint silent-override|residue` as the lint steps (the bare scripts are still accepted): the lints judge only merged tasks' owned files;
+//  3. forge/build.gradle: BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED on GitHub Actions no longer always throws. It passes only with BIBLIOCRAFT_CI_SCOPED_COMPILE=1 AND a command line
+//     whose task names are exactly the four compile tasks (compileApiJava, compileJava, compileDataJava, compileTestJava), never :forge:build; the marker alone throws. This
+//     narrows T1 ruling R13-n: the scoped compile (ci-scope.mjs compile, which sets both envs only in its own Gradle child) needs the errors tolerated so that every compile
+//     task runs while the unported files still fail. ACCEPTED BY DESIGN (Info, R23): a person who edits the guard text and the task list together can weaken it.
 import fs from 'node:fs';
 import path from 'node:path';
 import { read, repoRoot, reportControl } from './lib.mjs';
@@ -116,12 +133,26 @@ function pushProblems(text) {
   return out;
 }
 
-// allow-list for a job or a required step: no `if:` except exactly always() (a step only), continue-on-error absent or exactly false
-function switchedOff(lines, allowAlways) {
+// the exact `if:` a step may carry, by what it runs (CI scope: the strict steps need the scope step's full output, the scoped compile its complement)
+const FULL_T = "steps.scope.outputs.full == 'true'";
+const FULL_NOT = "steps.scope.outputs.full != 'true'";
+const COMPILE_STEP = /ci-scope\.mjs\s+compile\b/;
+const STATUS_STEP = /ci-scope\.mjs\s+status\b/;
+function allowedIf(code) {
+  if (/check-gametest-result\.mjs/.test(code)) return [`always() && ${FULL_T}`];
+  if (/runGameTestServer|:forge:build/.test(code)) return [FULL_T];
+  if (COMPILE_STEP.test(code)) return [FULL_NOT];
+  if (STATUS_STEP.test(code)) return [];
+  return ['always()'];
+}
+const MUST_CARRY = (code) => /check-gametest-result\.mjs|runGameTestServer|:forge:build/.test(code) || COMPILE_STEP.test(code);
+
+// allow-list for a job or a required step: no `if:` except exactly one of allowedIf (a step only), continue-on-error absent or exactly false
+function switchedOff(lines, allowed) {
   const out = [];
   for (const l of lines) {
     const m = /^\s*(?:-\s+)?(if|continue-on-error):\s*(.*?)\s*$/.exec(l);
-    if (m && m[1] === 'if' && !(allowAlways && m[2] === 'always()')) out.push(`if: ${m[2]}`);
+    if (m && m[1] === 'if' && !allowed.includes(m[2])) out.push(`if: ${m[2]}`);
     if (m && m[1] === 'continue-on-error' && m[2] !== 'false') out.push(`continue-on-error: ${m[2]}`);
   }
   return out;
@@ -142,11 +173,19 @@ function pipeWithoutPipefail(step) {
 }
 
 // forge/build.gradle must refuse the compile-errors switch on GitHub Actions (an env built from an expression, $GITHUB_ENV or a self-hosted runner could set it where a scan of the workflow text cannot see)
+// CI scope: the one exception is the scoped compile of tools/infra/ci-scope.mjs, allowed only with the marker env AND a command line naming exactly the four compile tasks
+const SCOPED_TASKS = [':forge:compileApiJava', ':forge:compileJava', ':forge:compileDataJava', ':forge:compileTestJava'];
 export function guardProblems(gradleText) {
   const p = [];
   const lines = gradleText.replace(/\r\n?/g, '\n').split('\n').filter((l) => !/^\s*\/\//.test(l));
-  const at = lines.findIndex((l) => /^\s*if\s*\(\s*compileErrorsExpected\s*&&\s*System\.getenv\('GITHUB_ACTIONS'\)\s*==\s*'true'\s*\)\s*\{\s*$/.test(l));
-  if (at < 0 || !/throw new GradleException\(/.test(lines[at + 1] || '')) p.push('forge/build.gradle does not throw when GITHUB_ACTIONS is true and BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED is set'); // cond:guard-present
+  const throws = (re) => { const i = lines.findIndex((l) => re.test(l)); return i >= 0 && /throw new GradleException\(/.test(lines[i + 1] || ''); };
+  if (!throws(/^\s*if\s*\(\s*compileErrorsExpected\s*&&\s*System\.getenv\('GITHUB_ACTIONS'\)\s*==\s*'true'\s*&&\s*!ciScopedCompile\s*\)\s*\{\s*$/)) p.push('forge/build.gradle does not throw when GITHUB_ACTIONS is true and BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED is set (outside the scoped compile)'); // cond:guard-present
+  if (!throws(/^\s*if\s*\(\s*ciScopedMarker\s*&&\s*!compileErrorsExpected\s*\)\s*\{\s*$/)) p.push('forge/build.gradle does not throw when BIBLIOCRAFT_CI_SCOPED_COMPILE is set without BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED'); // cond:guard-marker-alone
+  if (!lines.some((l) => /^\s*def\s+ciScopedMarker\s*=\s*System\.getenv\('BIBLIOCRAFT_CI_SCOPED_COMPILE'\)\s*==\s*'1'\s*$/.test(l))) p.push('forge/build.gradle does not read BIBLIOCRAFT_CI_SCOPED_COMPILE == 1 as the scoped-compile marker'); // cond:guard-marker
+  const tl = lines.find((l) => /^\s*def\s+ciScopedTasks\s*=/.test(l)) || '';
+  const named = [...tl.matchAll(/'([^']*)'/g)].map((m) => m[1]);
+  if (!/^\s*def\s+ciScopedTasks\s*=\s*\[[^\]]*\]\s+as\s+Set\s*$/.test(tl) || named.length !== SCOPED_TASKS.length || SCOPED_TASKS.some((x) => !named.includes(x))) p.push('forge/build.gradle ciScopedTasks is not exactly the four compile tasks'); // cond:guard-tasks
+  if (!lines.some((l) => /^\s*def\s+ciScopedCompile\s*=\s*ciScopedMarker\s*&&\s*\(gradle\.startParameter\.taskNames\s+as\s+Set\)\s*==\s*ciScopedTasks\s*$/.test(l))) p.push('forge/build.gradle ciScopedCompile does not compare the command-line task names with ciScopedTasks'); // cond:guard-names
   return p;
 }
 
@@ -156,6 +195,7 @@ export function validate(raw) {
   p.push(...pushProblems(text));
   const code = stripComments(text).join('\n');
   if (/BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED/.test(code)) p.push('the workflow sets BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED (javac errors would not fail the build in CI)'); // cond:compile-errors-env
+  if (/BIBLIOCRAFT_CI_SCOPED_COMPILE/.test(code)) p.push('the workflow sets BIBLIOCRAFT_CI_SCOPED_COMPILE (only tools/infra/ci-scope.mjs sets it, in its own Gradle child)'); // cond:marker-env
   const javas = [...code.matchAll(/^\s*(?:-\s+)?java-version:\s*(.*?)\s*$/gm)].map((m) => m[1]);
   if (!javas.length) p.push('no setup-java java-version'); // cond:java-none
   const setups = [];
@@ -166,7 +206,7 @@ export function validate(raw) {
   const jobs = jobsOf(text);
   if (!jobs.length) p.push('the workflow has no job'); // cond:no-job
   for (const j of jobs) if (!j.hasSteps) p.push(`job ${j.name} has no plain steps: or uses:`); // cond:job-nosteps
-  for (const j of jobs) if (switchedOff(j.direct, false).length) p.push(`job ${j.name} is switched off or allowed to fail (${switchedOff(j.direct, false).join(', ')})`); // cond:job-off
+  for (const j of jobs) if (switchedOff(j.direct, []).length) p.push(`job ${j.name} is switched off or allowed to fail (${switchedOff(j.direct, []).join(', ')})`); // cond:job-off
   const all = jobs.flatMap((j) => j.steps.map((s, i) => ({ ...s, job: j, i })));
   const matching = (re) => all.filter((s) => re.test(s.code));
   const gts = matching(/runGameTestServer/);
@@ -175,7 +215,18 @@ export function validate(raw) {
   // or set -o pipefail before the pipe, judged on EVERY step that runs it (not another step, not a comment)
   for (const st of gts) if (pipeWithoutPipefail(st)) p.push('the piped GameTest run has no pipefail (use `shell: bash` in that step)'); // cond:pipefail
   // every required step: no shell trick that makes it exit 0 whatever happens, and a pipe in it needs pipefail like the GameTest step
-  const required = [/runGameTestServer/, /check-gametest-result\.mjs/, /:forge:build/, /silent-override\.mjs/, /residue\.mjs/, /scan-paths\.mjs/].flatMap((re) => matching(re));
+  // CI scope: a job that runs a strict or scoped step needs exactly one `id: scope` step, running ci-scope.mjs status with no if and no continue-on-error, before every step that reads steps.scope
+  for (const j of jobs) {
+    const idx = j.steps.map((s, i) => ({ ...s, i }));
+    const users = idx.filter((s) => /steps\.scope\b/.test(s.code) || MUST_CARRY(s.code));
+    const scopes = idx.filter((s) => /^\s*(?:-\s+)?id:\s*scope\s*$/m.test(s.code));
+    if (users.length && scopes.length !== 1) p.push(`job ${j.name} has ${scopes.length} steps with id: scope (it needs exactly one before its strict and scoped steps)`); // cond:scope-one
+    const sc = scopes[0];
+    if (sc && !runLines(sc).some((l) => /^\s*(?:run:\s*)?node tools\/infra\/ci-scope\.mjs status\s*$/.test(l))) p.push(`the scope step of job ${j.name} does not run node tools/infra/ci-scope.mjs status`); // cond:scope-run
+    if (sc && switchedOff(sc.code.split('\n'), []).length) p.push(`the scope step of job ${j.name} is switched off or allowed to fail`); // cond:scope-off
+    if (sc && users.some((s) => s.i <= sc.i && s !== sc)) p.push(`job ${j.name}: a step that reads steps.scope or is strict comes before the scope step`); // cond:scope-order
+  }
+  const required = [/runGameTestServer/, /check-gametest-result\.mjs/, /:forge:build/, /silent-override\.mjs|ci-scope\.mjs\s+lint\s+silent-override\b/, /residue\.mjs|ci-scope\.mjs\s+lint\s+residue\b/, /scan-paths\.mjs/, /ci-scope\.mjs\s+(?:status|lint|compile)\b/].flatMap((re) => matching(re));
   for (const st of required) { const rl = runLines(st); if (rl.some((l) => /\|\|/.test(l.replace(/\$\{\{[^}]*\}\}/g, 'X')))) p.push(`a required step has a || fallback (${st.code.split('\n')[0].trim().slice(0, 40)})`); } // cond:or-fallback
   for (const st of required) { const rl = runLines(st); if (rl.some((l) => /(?:;|&&)\s*exit\s+0\s*;?\s*(?:#.*)?$/.test(l) || /^\s*(?:-\s+)?(?:run:\s*)?exit(?:\s+0)?\s*(?:[;&#]|$)/.test(l))) p.push(`a required step ends in exit 0 (${st.code.split('\n')[0].trim().slice(0, 40)})`); } // cond:exit0
   for (const st of required) { const rl = runLines(st); if (rl.some((l) => /\bset\s+(?:\+[a-z]*e[a-z]*\b|\+o\s+errexit\b)/.test(l))) p.push(`a required step turns errexit off with set +e (${st.code.split('\n')[0].trim().slice(0, 40)})`); } // cond:set-e
@@ -185,13 +236,17 @@ export function validate(raw) {
   for (const rs of rss) {
     const before = gts.filter((g) => g.job === rs.job && g.i < rs.i);
     if (gts.length && !before.length) p.push('the GameTest result check does not come after a GameTest step of its own job'); // cond:result-order
-    if (!/^\s*(?:-\s+)?if:\s*always\(\)\s*$/m.test(rs.code)) p.push('the GameTest result check has no if: always() (a failed GameTest step would skip it)'); // cond:result-always
+    if (!/^\s*(?:-\s+)?if:\s*always\(\) && steps\.scope\.outputs\.full == 'true'\s*$/m.test(rs.code)) p.push("the GameTest result check has no if: always() && steps.scope.outputs.full == 'true' (a failed GameTest step would skip it)"); // cond:result-always
   }
   if (!matching(/:forge:build/).length) p.push('no build step'); // cond:no-build
-  for (const [re, name] of [[/silent-override\.mjs/, 'silent-override lint'], [/residue\.mjs/, 'residue scan'], [/scan-paths\.mjs/, 'path scan']]) if (!matching(re).length) p.push(`no ${name} step`); // cond:no-needle-step
+  // CI scope: the strict build and the GameTests carry exactly the full == true form, the scoped compile exactly the complement, and a job with a strict build also has a scoped compile
+  for (const st of all.filter((s) => MUST_CARRY(s.code))) if (!allowedIf(st.code).some((v) => new RegExp(`^\\s*(?:-\\s+)?if:\\s*${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'm').test(st.code))) p.push(`a strict or scoped step does not carry exactly the if: ${allowedIf(st.code)[0]} (${st.code.split('\n')[0].trim().slice(0, 40)})`); // cond:if-form
+  if (!matching(COMPILE_STEP).length) p.push('no scoped compile step (node tools/infra/ci-scope.mjs compile)'); // cond:no-compile
+  for (const j of jobs) if (j.steps.some((s) => /:forge:build/.test(s.code)) && !j.steps.some((s) => COMPILE_STEP.test(s.code))) p.push(`job ${j.name} has a strict build but no scoped compile step`); // cond:compile-job
+  for (const [re, name] of [[/silent-override\.mjs|ci-scope\.mjs\s+lint\s+silent-override\b/, 'silent-override lint'], [/residue\.mjs|ci-scope\.mjs\s+lint\s+residue\b/, 'residue scan'], [/scan-paths\.mjs/, 'path scan']]) if (!matching(re).length) p.push(`no ${name} step`); // cond:no-needle-step
   // a required step that is switched off or allowed to fail checks nothing: only an exact `if: always()` and continue-on-error false pass
-  for (const [re, name] of [[/runGameTestServer/, 'GameTests'], [/check-gametest-result\.mjs/, 'GameTest result check'], [/:forge:build/, 'build'], [/silent-override\.mjs/, 'silent-override lint'], [/residue\.mjs/, 'residue scan'], [/scan-paths\.mjs/, 'path scan']]) {
-    for (const st of matching(re)) if (switchedOff(st.code.split('\n'), true).length) p.push(`the ${name} step is switched off or allowed to fail (${switchedOff(st.code.split('\n'), true).join(', ')})`); // cond:step-off
+  for (const [re, name] of [[/runGameTestServer/, 'GameTests'], [/check-gametest-result\.mjs/, 'GameTest result check'], [/:forge:build/, 'build'], [/silent-override\.mjs|ci-scope\.mjs\s+lint\s+silent-override\b/, 'silent-override lint'], [/residue\.mjs|ci-scope\.mjs\s+lint\s+residue\b/, 'residue scan'], [/scan-paths\.mjs/, 'path scan'], [COMPILE_STEP, 'scoped compile']]) {
+    for (const st of matching(re)) if (switchedOff(st.code.split('\n'), allowedIf(st.code)).length) p.push(`the ${name} step is switched off or allowed to fail (${switchedOff(st.code.split('\n'), allowedIf(st.code)).join(', ')})`); // cond:step-off
   }
   return p;
 }
@@ -207,6 +262,11 @@ if (process.argv.includes('--control')) {
   const GT = '      - name: GameTests\n';
   const BUILD = '      - name: Build\n';
   const RS = '      - name: Check the GameTest result\n';
+  const SCOPE = '      - name: CI scope\n        id: scope\n        run: node tools/infra/ci-scope.mjs status\n';
+  const COMPILE = '      - name: Scoped compile\n';
+  const FULLIF = "steps.scope.outputs.full == 'true'";
+  const RSIF = `        if: always() && ${FULLIF}\n`;
+  const BUILDIF = `        if: ${FULLIF}\n`;
   const noShell = rx(/        shell: bash\n/, '');
   const withCat = sub('2>&1 | tee build/logs/gametest.log', '2>&1 | cat > build/logs/gametest.log');
   const extra = (header, body = '    runs-on: ubuntu-latest\n    steps:\n      - run: ./gradlew :forge:runGameTestServer | tee build/logs/b.log\n') => `${good}${header}\n${body}`;
@@ -261,19 +321,41 @@ if (process.argv.includes('--control')) {
   const gtText = gtBlock.exec(good)[0];
   const rsText = rsBlock.exec(good)[0];
   add('result-order', good.replace(gtText, '').replace(rsText, '') + rsText + gtText, 'does not come after');
-  add('result-always', sub(`${RS}        if: always()\n`, RS), 'no if: always()');
+  add('result-always', sub(RSIF, ''), 'no if: always()');
+  add('result-always', sub(RSIF, '        if: always()\n'), 'no if: always()');
+  add('result-always', sub(RSIF, `        if: ${FULLIF}\n`), 'no if: always()');
   add('no-build', sub('./gradlew :forge:build', './gradlew :forge:assemble'), 'no build step');
   add('no-needle-step', sub('node tools/infra/scan-paths.mjs --history', 'echo skipped'), 'no path scan step');
   add('step-off', sub(GT, `${GT}        if: false\n`), 'is switched off or allowed');
   add('step-off', sub(BUILD, `${BUILD}        continue-on-error: true\n`), 'is switched off or allowed');
   add('valuestart', sub(BUILD, `${BUILD}        continue-on-error: 'true'\n`), 'a value starts with');
   add('step-off', sub(GT, `${GT}        if: \${{ !true }}\n`), 'is switched off or allowed');
-  add('step-off', sub(`${RS}        if: always()\n`, `${RS}        if: always() && false\n`), 'is switched off or allowed');
+  add('step-off', sub(RSIF, `        if: always() && ${FULLIF} && false\n`), 'is switched off or allowed');
+  add('step-off', sub(COMPILE, `${COMPILE}        continue-on-error: true\n`), 'is switched off or allowed');
+  add('step-off', sub(COMPILE + '        if: steps.scope.outputs.full != \'true\'\n', COMPILE + '        if: false\n'), 'is switched off or allowed');
+  // CI scope: the scope step, its order, the exact if: forms, the scoped compile, the lint needles and the marker env
+  add('scope-one', sub('        id: scope\n', ''), 'steps with id: scope');
+  add('scope-one', sub(SCOPE, SCOPE + SCOPE), 'steps with id: scope');
+  add('scope-one', extra('  extra:', `    runs-on: ubuntu-latest\n    steps:\n      - name: GameTests\n        if: ${FULLIF}\n        shell: bash\n        run: ./gradlew :forge:runGameTestServer | tee build/logs/b.log\n`), 'has 0 steps with id: scope');
+  add('scope-run', sub('run: node tools/infra/ci-scope.mjs status', 'run: echo status'), 'does not run node tools/infra/ci-scope.mjs status');
+  add('scope-off', sub('        id: scope\n', '        id: scope\n        continue-on-error: true\n'), 'scope step of job build is switched off');
+  add('scope-off', sub('        id: scope\n', '        id: scope\n        if: always()\n'), 'scope step of job build is switched off');
+  add('scope-order', sub(SCOPE, '').replace(BUILD, () => SCOPE + BUILD), 'comes before the scope step');
+  add('if-form', sub(BUILDIF, ''), 'does not carry exactly');
+  for (const v of ["steps.scope.outputs.full != 'true'", "steps.scope.outputs.full == 'false'", '${{ steps.scope.outputs.full == \'true\' }}', "steps.scop.outputs.full == 'true'", "steps.scope.outputs.ful == 'true'", 'always() && false', 'always()', "steps.scope.outputs.full == 'true' || true"]) add('if-form', sub(BUILDIF, `        if: ${v}\n`), 'does not carry exactly');
+  add('if-form', sub(GT + BUILDIF, GT), 'does not carry exactly');
+  add('if-form', sub(COMPILE + "        if: steps.scope.outputs.full != 'true'\n", COMPILE + '        if: always()\n'), 'does not carry exactly');
+  add('if-form', sub(COMPILE + "        if: steps.scope.outputs.full != 'true'\n", COMPILE + "        if: steps.scope.outputs.full == 'true'\n"), 'does not carry exactly');
+  add('no-compile', rx(/      - name: Scoped compile\n[\s\S]*?(?=      - name: Build\n)/, ''), 'no scoped compile step (node');
+  add('compile-job', extra('  extra:', `    runs-on: ubuntu-latest\n    steps:\n      - run: ./gradlew :forge:build\n`), 'has a strict build but no scoped compile');
+  add('no-needle-step', sub('node tools/infra/ci-scope.mjs lint silent-override', 'echo skipped'), 'no silent-override lint step');
+  add('no-needle-step', sub('node tools/infra/ci-scope.mjs lint residue', 'echo skipped'), 'no residue scan step');
+  for (const [a, b] of [['jobs:\n', 'env:\n  BIBLIOCRAFT_CI_SCOPED_COMPILE: 1\njobs:\n'], ['    runs-on: ubuntu-latest\n', '    runs-on: ubuntu-latest\n    env:\n      BIBLIOCRAFT_CI_SCOPED_COMPILE: 1\n'], [COMPILE, `${COMPILE}        env:\n          BIBLIOCRAFT_CI_SCOPED_COMPILE: '1'\n`]]) add('marker-env', sub(a, b), 'sets BIBLIOCRAFT_CI_SCOPED_COMPILE');
   // the compile-errors switch in a workflow env: (workflow, job or step level)
   for (const [a, b] of [['jobs:\n', 'env:\n  BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED: 1\njobs:\n'], ['    runs-on: ubuntu-latest\n', '    runs-on: ubuntu-latest\n    env:\n      BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED: 1\n'], [BUILD, `${BUILD}        env:\n          BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED: '1'\n`]]) add('compile-errors-env', sub(a, b), 'sets BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED');
   // shell tricks that make a required step pass whatever happens
   const endOfLine = (needle, tail) => { const i = good.indexOf(needle); const e = good.indexOf('\n', i); return good.slice(0, e) + tail + good.slice(e); };
-  const SHELLED = [[':forge:build', 'Build'], ['silent-override.mjs', 'silent-override'], ['residue.mjs', 'residue'], ['scan-paths.mjs --history', 'path scan'], ['check-gametest-result.mjs build/logs/gametest.log', 'result check'], ['runGameTestServer --no-daemon 2>&1 | tee build/logs/gametest.log', 'GameTests']];
+  const SHELLED = [[':forge:build', 'Build'], ['ci-scope.mjs lint silent-override', 'silent-override'], ['ci-scope.mjs lint residue', 'residue'], ['ci-scope.mjs status', 'scope'], ['ci-scope.mjs compile', 'scoped compile'], ['scan-paths.mjs --history', 'path scan'], ['check-gametest-result.mjs build/logs/gametest.log', 'result check'], ['runGameTestServer --no-daemon 2>&1 | tee build/logs/gametest.log', 'GameTests']];
   for (const [needle] of SHELLED) {
     for (const tail of [' || true', ' || echo skipped', ' || :']) add('or-fallback', endOfLine(needle, tail), 'has a || fallback');
     add('exit0', endOfLine(needle, '; exit 0'), 'ends in exit 0');
@@ -306,15 +388,26 @@ if (process.argv.includes('--control')) {
   add('pipefail', extra('  extra:'), 'no pipefail');
   // forge/build.gradle: the guard against the compile-errors switch on GitHub Actions is present, and removing it (or its throw) is refused
   const gradleText = fs.readFileSync(path.join(realRoot, 'forge', 'build.gradle'), 'utf8').replace(/\r\n?/g, '\n');
+  const OUTER = "if (compileErrorsExpected && System.getenv('GITHUB_ACTIONS') == 'true' && !ciScopedCompile) {";
+  const MARKER = 'if (ciScopedMarker && !compileErrorsExpected) {';
+  const gmut = (a, b) => { if (!gradleText.includes(a)) throw new Error(`guard control text not found: ${a.slice(0, 40)}`); return guardProblems(gradleText.replace(a, () => b)).length; };
+  const gblock = (head) => gradleText.replace(new RegExp(head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s\\S]*?\\n\\}\\n'), () => '');
   const guardOk = guardProblems(gradleText).length === 0
-    && guardProblems(gradleText.replace(/if \(compileErrorsExpected && System\.getenv\('GITHUB_ACTIONS'\) == 'true'\) \{[\s\S]*?\n\}\n/, '')).length === 1
-    && guardProblems(gradleText.replace('throw new GradleException(', 'println(')).length === 1
-    && guardProblems(gradleText.replace("System.getenv('GITHUB_ACTIONS') == 'true'", 'false')).length === 1;
+    && guardProblems(gblock(OUTER)).length === 1
+    && gmut(OUTER + '\n    throw new GradleException(', OUTER + '\n    println(') === 1
+    && gmut("System.getenv('GITHUB_ACTIONS') == 'true' && !ciScopedCompile", 'false && !ciScopedCompile') === 1
+    && gmut(OUTER, "if (compileErrorsExpected && System.getenv('GITHUB_ACTIONS') == 'true') {") === 1 // an unconditional guard is a different text: refused, so the exception cannot be dropped silently either
+    && guardProblems(gblock(MARKER)).length === 1
+    && gmut(MARKER + '\n    throw new GradleException(', MARKER + '\n    println(') === 1
+    && gmut("System.getenv('BIBLIOCRAFT_CI_SCOPED_COMPILE') == '1'", "System.getenv('X') == '1'") === 1
+    && gmut("':forge:compileTestJava']", "':forge:compileTestJava', ':forge:build']") === 1
+    && gmut("':forge:compileApiJava', ", '') === 1
+    && gmut('ciScopedMarker && (gradle.startParameter.taskNames as Set) == ciScopedTasks', 'ciScopedMarker') === 1;
   const refused = bad.filter(([, text, msg]) => !validate(text).some((x) => x.includes(msg)));
   const okWorkflows = [sub(BUILD, `${BUILD}        env:\n          GRADLE_OPTS: \${{ vars.X || '-Xmx3g' }}\n`), sub(BUILD, `${BUILD}        run: |\n          set -euo pipefail\n`), sub(BUILD, `${BUILD}        run: |\n          set +x\n`), good, good.replace(/\n/g, '\r\n'), withCat, sub('          mkdir -p build/logs', '          set -o pipefail\n          mkdir -p build/logs', noShell), sub('# the cheap checks', '# a comment with ? if and { [ & * ! % @ is fine\n      # the cheap checks')];
   process.exit(reportControl('check-ci', [
     ['a workflow on Java 21 is refused, and the real workflow, its CRLF copy, a pipe to cat under shell: bash, a set -o pipefail before the pipe and a comment holding YAML punctuation, set -euo pipefail, set +x and a ${{ a || b }} expression all pass', validate(bad.find((b) => b[0] === 'java-not17')[1]).some((x) => x.includes('not the literal 17')) && okWorkflows.every((w) => validate(w).length === 0)],
-    [`every planted workflow fault is refused with its own message (${bad.length} workflows, one marked condition each: the YAML subset, the triggers, Java, jobs and steps switched off, pipefail, the shell tricks ||, exit 0 and set +e in every required step, the compile-errors switch in an env: and the build.gradle guard), and ${refused.length} escaped`, refused.length === 0 && guardOk && new Set(bad.map((b) => b[0])).size >= 32],
+    [`every planted workflow fault is refused with its own message (${bad.length} workflows, one marked condition each: the YAML subset, the triggers, Java, jobs and steps switched off, pipefail, the shell tricks ||, exit 0 and set +e in every required step, the compile-errors switch in an env: and the build.gradle guard), and ${refused.length} escaped`, refused.length === 0 && guardOk && new Set(bad.map((b) => b[0])).size >= 40],
   ], 2));
 } else {
   const dir = path.join(repoRoot, '.github/workflows');

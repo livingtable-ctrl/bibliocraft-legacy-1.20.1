@@ -14,8 +14,12 @@ export const exists = (p) => fs.existsSync(path.isAbsolute(p) ? p : path.join(re
 export const tmpDir = (prefix) => fs.mkdtempSync(path.join(os.tmpdir(), `${prefix}-`));
 export const rmDir = (d) => fs.rmSync(d, { recursive: true, force: true });
 
+// Text mode returns a string. { buffer: true } returns a Buffer: Node 24 throws ERR_UNKNOWN_ENCODING for encoding: 'buffer' together with a string input
+// (the input is encoded with that name), so buffer mode passes no encoding at all and turns a string input into a Buffer first.
 export function git(args, opts = {}) {
-  return execFileSync('git', args, { cwd: opts.cwd || repoRoot, encoding: opts.buffer ? 'buffer' : 'utf8', maxBuffer: 1 << 28, input: opts.input });
+  const o = { cwd: opts.cwd || repoRoot, maxBuffer: 1 << 28, input: opts.input };
+  if (opts.buffer) { if (typeof o.input === 'string') o.input = Buffer.from(o.input, 'utf8'); } else o.encoding = 'utf8';
+  return execFileSync('git', args, o);
 }
 
 // A controlled run: each case is [name, boolean]. Prints one line per case and the CONTROL OK / FAILED line.
@@ -94,3 +98,20 @@ export function scanBuffer(buf, name, ns) {
 
 // Remove a control's temp folder, then exit: process.exit inside try would skip the finally block.
 export function exitClean(dir, code) { rmDir(dir); process.exit(code); }
+
+// --control for git(): buffer mode with a string input (the Node 24 ERR_UNKNOWN_ENCODING shape), with a Buffer input, with none, and text mode.
+// The expected values are git's own blob hashes of the planted input (UTF-8 bytes), so an input encoded any other way gives a different hash.
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv.includes('--control')) {
+  const tryRun = (f) => { try { return f(); } catch (e) { return e; } };
+  const hash = (opts) => tryRun(() => git(['hash-object', '--stdin'], opts));
+  const a = hash({ buffer: true, input: '\u00e9\n' }); // the string-input shape that threw on Node 24
+  const b = hash({ buffer: true, input: Buffer.from('x\n') });
+  const c = hash({ input: 'x\n' });
+  const d = tryRun(() => git(['cat-file', '-p', 'HEAD:port/PLAN.md'], { buffer: true }));
+  process.exit(reportControl('lib-git', [
+    ['buffer mode with a string input returns a Buffer holding the blob hash of its UTF-8 bytes (no ERR_UNKNOWN_ENCODING on Node 24)', Buffer.isBuffer(a) && a.toString().trim() === 'c6003325155f475bd7c87731607525dce73be9cf'],
+    ['buffer mode with a Buffer input returns a Buffer', Buffer.isBuffer(b) && b.toString().trim() === '587be6b4c3f93f93c489c0111bba5596147a26cb'],
+    ['text mode returns a string', typeof c === 'string' && c.trim() === '587be6b4c3f93f93c489c0111bba5596147a26cb'],
+    ['buffer mode without input returns the file bytes as a Buffer', Buffer.isBuffer(d) && d.length > 0],
+  ], 4));
+}
