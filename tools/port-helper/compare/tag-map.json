@@ -1,0 +1,246 @@
+{
+  "tags": {
+    "c:dusts/redstone": {
+      "kind": "item",
+      "target": "forge:dusts/redstone",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyes/black": {
+      "kind": "item",
+      "target": "forge:dyes/black",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyes/green": {
+      "kind": "item",
+      "target": "forge:dyes/green",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyes/yellow": {
+      "kind": "item",
+      "target": "forge:dyes/yellow",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:feathers": {
+      "kind": "item",
+      "target": "forge:feathers",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:glass_blocks": {
+      "kind": "item",
+      "target": "forge:glass",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:glass_blocks/colorless": {
+      "kind": "item",
+      "target": "forge:glass/colorless",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:glass_panes/colorless": {
+      "kind": "item",
+      "target": "forge:glass_panes/colorless",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:ingots/copper": {
+      "kind": "item",
+      "target": "forge:ingots/copper",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:ingots/gold": {
+      "kind": "item",
+      "target": "forge:ingots/gold",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:ingots/iron": {
+      "kind": "item",
+      "target": "forge:ingots/iron",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:leathers": {
+      "kind": "item",
+      "target": "forge:leather",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:nuggets/gold": {
+      "kind": "item",
+      "target": "forge:nuggets/gold",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:nuggets/iron": {
+      "kind": "item",
+      "target": "forge:nuggets/iron",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:rods/wooden": {
+      "kind": "item",
+      "target": "forge:rods/wooden",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:storage_blocks/iron": {
+      "kind": "item",
+      "target": "forge:storage_blocks/iron",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:strings": {
+      "kind": "item",
+      "target": "forge:string",
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:player_workstations/crafting_tables": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/black": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/blue": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/brown": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/cyan": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/gray": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/green": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/light_blue": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/light_gray": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/lime": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/magenta": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/orange": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/pink": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/purple": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/red": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/white": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:dyed/yellow": {
+      "kind": "item",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:experience": {
+      "kind": "fluid",
+      "portShipped": true,
+      "equal": true,
+      "dropped_1_21_only": []
+    },
+    "c:music_discs": {
+      "kind": "item",
+      "target": "minecraft:music_discs",
+      "equal": true,
+      "dropped_1_21_only": [
+        "minecraft:music_disc_creator",
+        "minecraft:music_disc_creator_music_box",
+        "minecraft:music_disc_precipice"
+      ],
+      "ruling": {
+        "advisor": "T6 advisor 2026-12-13: map to minecraft:music_discs; the only difference is 3 discs that do not exist on 1.20.1, and modded discs stay accepted.",
+        "coordinator": "Ruling R5-7 (Coordinator 5, 2026-12-13): c:music_discs maps to minecraft:music_discs. On 1.20.1 this equals 1.21.1 c:music_discs restricted to items that exist on 1.20.1 (dropped, absent on 1.20.1: creator, creator_music_box, precipice), and it keeps modded discs. Option A."
+      }
+    },
+    "c:tools": {
+      "kind": "item",
+      "portShipped": true,
+      "parts": [
+        "#forge:tools",
+        "#forge:shears",
+        "minecraft:brush",
+        "minecraft:flint_and_steel"
+      ],
+      "equal": true,
+      "dropped_1_21_only": [
+        "minecraft:mace"
+      ],
+      "ruling": {
+        "advisor": "T6 advisor 2026-12-13: composite of #forge:tools, #forge:shears, brush and flint_and_steel gives 1.21.1 minus the mace; plain forge:tools would make the tool rack refuse shears, brush and flint and steel.",
+        "coordinator": "Ruling R5-8 (Coordinator 5, 2026-12-13): c:tools is port-shipped as #forge:tools + #forge:shears + minecraft:brush + minecraft:flint_and_steel. On 1.20.1 this equals 1.21.1 c:tools restricted to items that exist on 1.20.1 (dropped: minecraft:mace), modded tools and shears included. Option A. Plain forge:tools was rejected because the tool rack would refuse shears, brush and flint and steel, which a player would notice."
+      }
+    }
+  }
+}

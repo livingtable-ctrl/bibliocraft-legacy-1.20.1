@@ -1,0 +1,6 @@
+{
+  "_comment": "Upstream generated files that the 1.20.1 port does not generate (paths relative to src/main/generated). Edited by the coordinator only (R18).",
+  "drops": [
+    "data/minecraft/tags/item/dyeable.json"
+  ]
+}

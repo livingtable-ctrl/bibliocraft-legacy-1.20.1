@@ -1,0 +1,158 @@
+{
+  "classes": {
+    "client/model/BookcaseModel.java": [
+      "loader"
+    ],
+    "client/screen/StockroomCatalogScreen.java": [
+      ""
+    ],
+    "content/bigbook/BigBookContent.java": [
+      "current_page",
+      "pages"
+    ],
+    "content/bigbook/WrittenBigBookContent.java": [
+      "author",
+      "current_page",
+      "generation",
+      "pages",
+      "title"
+    ],
+    "content/clipboard/ClipboardBlockEntity.java": [
+      "clipboard_content",
+      "clipboard_content=>ClipboardContent.CODEC"
+    ],
+    "content/clipboard/ClipboardContent.java": [
+      "active",
+      "checkboxes",
+      "lines",
+      "pages",
+      "title"
+    ],
+    "content/clock/ClockBlockEntity.java": [
+      "tick",
+      "triggers"
+    ],
+    "content/clock/ClockTrigger.java": [
+      "hour",
+      "minute",
+      "redstone",
+      "sound"
+    ],
+    "content/fancycrafter/FancyCrafterBlockEntity.java": [
+      "crafting_ticks_remaining",
+      "disabled_slots"
+    ],
+    "content/fancysign/FancySignBlockEntity.java": [
+      "back_content",
+      "back_content=>FancySignContent.CODEC",
+      "front_content",
+      "front_content=>FancySignContent.CODEC"
+    ],
+    "content/fancysign/FancySignContent.java": [
+      "lines"
+    ],
+    "content/printingtable/EnchantmentLevelsNumberProvider.java": [
+      "data_component",
+      "normal_cost",
+      "overrides",
+      "treasure_cost"
+    ],
+    "content/printingtable/PrintingTableBindingTypewriterPagesRecipe.java": [
+      "duration",
+      "ingredient"
+    ],
+    "content/printingtable/PrintingTableBlockEntity.java": [
+      "disabled_slots",
+      "duration",
+      "mode",
+      "mode=>PrintingTableMode.CODEC",
+      "player_name"
+    ],
+    "content/printingtable/PrintingTableCloningRecipe.java": [
+      "data_components",
+      "duration",
+      "ingredients",
+      "result"
+    ],
+    "content/printingtable/PrintingTableCloningWithEnchantmentsRecipe.java": [
+      "duration",
+      "experience_cost",
+      "ingredients",
+      "result"
+    ],
+    "content/printingtable/PrintingTableMergingRecipe.java": [
+      "component_mergers",
+      "duration",
+      "ingredient",
+      "result"
+    ],
+    "content/printingtable/PrintingTableTank.java": [
+      "amount",
+      "fluid",
+      "id"
+    ],
+    "content/stockroomcatalog/StockroomCatalogContent.java": [
+      "positions"
+    ],
+    "content/stockroomcatalog/StockroomCatalogItemEntry.java": [
+      "containers",
+      "count",
+      "item"
+    ],
+    "content/swordpedestal/SwordPedestalBlockEntity.java": [
+      "color",
+      "color=>opaque"
+    ],
+    "content/tapemeasure/StoredPosition.java": [
+      "position"
+    ],
+    "content/typewriter/TypewriterBlockEntity.java": [
+      "page",
+      "page=>TypewriterPage.CODEC"
+    ],
+    "content/typewriter/TypewriterPage.java": [
+      "line",
+      "lines"
+    ],
+    "src/test/java/com/github/minecraftschurlimods/bibliocraft/test/BibliocraftApiTest.java": [
+      "acacia",
+      "bamboo",
+      "birch",
+      "cherry",
+      "crimson",
+      "dark_oak",
+      "jungle",
+      "mangrove",
+      "oak",
+      "spruce",
+      "warped"
+    ],
+    "util/FormattedLine.java": [
+      "alignment",
+      "mode",
+      "size",
+      "style",
+      "text"
+    ],
+    "util/Translations.java": [
+      "book.byAuthor",
+      "book.editTitle",
+      "book.finalizeButton",
+      "book.finalizeWarning",
+      "book.pageIndicator",
+      "book.signButton",
+      "gui.jei.category.smelting.time.seconds",
+      "gui.togglable_slot",
+      "lectern.take_book"
+    ],
+    "util/block/BCBlockEntity.java": [
+      "items"
+    ],
+    "util/block/BCMenuBlockEntity.java": [
+      "CustomName"
+    ]
+  },
+  "header": {
+    "source": "git 52b2346a13ca9406a0ff3c24c07dfd6e4414d159 (MinecraftschurliMods/Bibliocraft-Legacy, version/1.21.1)"
+  }
+}

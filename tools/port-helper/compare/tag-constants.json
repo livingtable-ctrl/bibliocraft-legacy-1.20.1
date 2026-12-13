@@ -1,0 +1,26 @@
+{
+  "_comment": "Tags.Items|Fluids constant of the NeoForge Tags class (used by the upstream code) -> the c: tag it names. Hand table, checked against git 52b2346 and the tag data by generated.mjs --check-map.",
+  "constants": {
+    "Items.DUSTS_REDSTONE": "c:dusts/redstone",
+    "Items.DYES_BLACK": "c:dyes/black",
+    "Items.DYES_GREEN": "c:dyes/green",
+    "Items.DYES_YELLOW": "c:dyes/yellow",
+    "Items.FEATHERS": "c:feathers",
+    "Items.GLASS_BLOCKS": "c:glass_blocks",
+    "Items.GLASS_BLOCKS_COLORLESS": "c:glass_blocks/colorless",
+    "Items.GLASS_PANES_COLORLESS": "c:glass_panes/colorless",
+    "Items.INGOTS_COPPER": "c:ingots/copper",
+    "Items.INGOTS_GOLD": "c:ingots/gold",
+    "Items.INGOTS_IRON": "c:ingots/iron",
+    "Items.LEATHERS": "c:leathers",
+    "Items.MUSIC_DISCS": "c:music_discs",
+    "Items.NUGGETS_GOLD": "c:nuggets/gold",
+    "Items.NUGGETS_IRON": "c:nuggets/iron",
+    "Items.PLAYER_WORKSTATIONS_CRAFTING_TABLES": "c:player_workstations/crafting_tables",
+    "Items.RODS_WOODEN": "c:rods/wooden",
+    "Items.STORAGE_BLOCKS_IRON": "c:storage_blocks/iron",
+    "Items.STRINGS": "c:strings",
+    "Items.TOOLS": "c:tools",
+    "Fluids.EXPERIENCE": "c:experience"
+  }
+}

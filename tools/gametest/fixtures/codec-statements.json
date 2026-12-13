@@ -1,0 +1,195 @@
+{
+  "classes": {
+    "content/bigbook/BigBookContent.java": [
+      "public static final Codec<BigBookContent> CODEC = RecordCodecBuilder.create(inst -> inst.group( FormattedLine.CODEC.sizeLimitedListOf(256).listOf().fieldOf(\"pages\").forGetter(BigBookContent::pages), ExtraCodecs.intRange(0, 255).optionalFieldOf(\"current_page\", 0).forGetter(BigBookContent::currentPage) ).apply(inst, BigBookContent::new));",
+      "public static final StreamCodec<RegistryFriendlyByteBuf, BigBookContent> STREAM_CODEC = StreamCodec.composite( FormattedLine.STREAM_CODEC.apply(ByteBufCodecs.list()).apply(ByteBufCodecs.list()), BigBookContent::pages, ByteBufCodecs.VAR_INT, BigBookContent::currentPage, BigBookContent::new);"
+    ],
+    "content/bigbook/BigBookSignPacket.java": [
+      "public static final StreamCodec<RegistryFriendlyByteBuf, BigBookSignPacket> STREAM_CODEC = StreamCodec.composite( WrittenBigBookContent.STREAM_CODEC, BigBookSignPacket::content, CodecUtil.INTERACTION_HAND_STREAM_CODEC, BigBookSignPacket::hand, BigBookSignPacket::new);"
+    ],
+    "content/bigbook/BigBookSyncPacket.java": [
+      "public static final StreamCodec<RegistryFriendlyByteBuf, BigBookSyncPacket> STREAM_CODEC = StreamCodec.composite( BigBookContent.STREAM_CODEC, BigBookSyncPacket::content, CodecUtil.INTERACTION_HAND_STREAM_CODEC, BigBookSyncPacket::hand, BigBookSyncPacket::new);"
+    ],
+    "content/bigbook/SetBigBookPageInLecternPacket.java": [
+      "public static final StreamCodec<ByteBuf, SetBigBookPageInLecternPacket> STREAM_CODEC = StreamCodec.composite( ByteBufCodecs.INT, SetBigBookPageInLecternPacket::page, ByteBufCodecs.either(CodecUtil.INTERACTION_HAND_STREAM_CODEC, BlockPos.STREAM_CODEC), SetBigBookPageInLecternPacket::target, SetBigBookPageInLecternPacket::new);"
+    ],
+    "content/bigbook/WrittenBigBookContent.java": [
+      "public static final Codec<WrittenBigBookContent> CODEC = RecordCodecBuilder.create(inst -> inst.group( FormattedLine.CODEC.sizeLimitedListOf(256).listOf().fieldOf(\"pages\").forGetter(WrittenBigBookContent::pages), Codec.string(0, WrittenBookContent.TITLE_MAX_LENGTH).fieldOf(\"title\").forGetter(WrittenBigBookContent::title), Codec.STRING.fieldOf(\"author\").forGetter(WrittenBigBookContent::author), ExtraCodecs.intRange(0, WrittenBookContent.MAX_GENERATION).optionalFieldOf(\"generation\", 0).forGetter(WrittenBigBookContent::generation), ExtraCodecs.intRange(0, 255).optionalFieldOf(\"current_page\", 0).forGetter(WrittenBigBookContent::currentPage) ).apply(inst, WrittenBigBookContent::new));",
+      "public static final StreamCodec<RegistryFriendlyByteBuf, WrittenBigBookContent> STREAM_CODEC = StreamCodec.composite( FormattedLine.STREAM_CODEC.apply(ByteBufCodecs.list()).apply(ByteBufCodecs.list()), WrittenBigBookContent::pages, ByteBufCodecs.stringUtf8(WrittenBookContent.TITLE_MAX_LENGTH), WrittenBigBookContent::title, ByteBufCodecs.STRING_UTF8, WrittenBigBookContent::author, ByteBufCodecs.VAR_INT, WrittenBigBookContent::generation, ByteBufCodecs.VAR_INT, WrittenBigBookContent::currentPage, WrittenBigBookContent::new);"
+    ],
+    "content/clipboard/CheckboxState.java": [
+      "public static final Codec<CheckboxState> CODEC = CodecUtil.enumCodec(CheckboxState::values);",
+      "public static final StreamCodec<ByteBuf, CheckboxState> STREAM_CODEC = CodecUtil.enumStreamCodec(CheckboxState::values, CheckboxState::ordinal);"
+    ],
+    "content/clipboard/ClipboardBlockEntity.java": [
+      "setContent(CodecUtil.decodeNbt(ClipboardContent.CODEC, tag.get(CONTENT_KEY)));",
+      "tag.put(CONTENT_KEY, CodecUtil.encodeNbt(ClipboardContent.CODEC, getContent()));",
+      "tag.put(CONTENT_KEY, CodecUtil.encodeNbt(ClipboardContent.CODEC, getContent()));",
+      "setContent(CodecUtil.decodeNbt(ClipboardContent.CODEC, tag.get(CONTENT_KEY)));"
+    ],
+    "content/clipboard/ClipboardContent.java": [
+      "public static final Codec<ClipboardContent> CODEC = RecordCodecBuilder.create(inst -> inst.group( Codec.STRING.fieldOf(\"title\").forGetter(ClipboardContent::title), Codec.INT.fieldOf(\"active\").forGetter(ClipboardContent::active), Page.CODEC.listOf().fieldOf(\"pages\").forGetter(ClipboardContent::pages) ).apply(inst, ClipboardContent::new));",
+      "public static final StreamCodec<FriendlyByteBuf, ClipboardContent> STREAM_CODEC = StreamCodec.composite( ByteBufCodecs.STRING_UTF8, ClipboardContent::title, ByteBufCodecs.INT, ClipboardContent::active, Page.STREAM_CODEC.apply(ByteBufCodecs.list()), ClipboardContent::pages, ClipboardContent::new);",
+      "public static final Codec<Page> CODEC = RecordCodecBuilder.create(inst -> inst.group( CheckboxState.CODEC.listOf().fieldOf(\"checkboxes\").forGetter(Page::checkboxes), Codec.STRING.listOf().fieldOf(\"lines\").forGetter(Page::lines) ).apply(inst, Page::new));",
+      "public static final StreamCodec<FriendlyByteBuf, Page> STREAM_CODEC = StreamCodec.composite( CheckboxState.STREAM_CODEC.apply(ByteBufCodecs.list()), Page::checkboxes, ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), Page::lines, Page::new);"
+    ],
+    "content/clipboard/ClipboardSyncPacket.java": [
+      "public static final StreamCodec<FriendlyByteBuf, ClipboardSyncPacket> STREAM_CODEC = StreamCodec.composite( ClipboardContent.STREAM_CODEC, ClipboardSyncPacket::content, CodecUtil.INTERACTION_HAND_STREAM_CODEC, ClipboardSyncPacket::hand, ClipboardSyncPacket::new);"
+    ],
+    "content/clock/ClockBlockEntity.java": [
+      "list.add(CodecUtil.decodeNbt(ClockTrigger.CODEC, trigger));",
+      "list.add(CodecUtil.encodeNbt(ClockTrigger.CODEC, trigger));"
+    ],
+    "content/clock/ClockSyncPacket.java": [
+      "public static final StreamCodec<FriendlyByteBuf, ClockSyncPacket> STREAM_CODEC = StreamCodec.composite( BlockPos.STREAM_CODEC, ClockSyncPacket::pos, ByteBufCodecs.BOOL, ClockSyncPacket::tickSound, ClockTrigger.STREAM_CODEC.apply(ByteBufCodecs.list()), ClockSyncPacket::triggers, ClockSyncPacket::new);"
+    ],
+    "content/clock/ClockTrigger.java": [
+      "public static final Codec<ClockTrigger> CODEC = RecordCodecBuilder.create(inst -> inst.group( Codec.INT.fieldOf(\"hour\").forGetter(ClockTrigger::hour), Codec.INT.fieldOf(\"minute\").forGetter(ClockTrigger::minute), Codec.BOOL.fieldOf(\"redstone\").forGetter(ClockTrigger::redstone), Codec.BOOL.fieldOf(\"sound\").forGetter(ClockTrigger::sound) ).apply(inst, ClockTrigger::new));",
+      "public static final StreamCodec<ByteBuf, ClockTrigger> STREAM_CODEC = StreamCodec.composite( ByteBufCodecs.INT, ClockTrigger::hour, ByteBufCodecs.INT, ClockTrigger::minute, ByteBufCodecs.BOOL, ClockTrigger::redstone, ByteBufCodecs.BOOL, ClockTrigger::sound, ClockTrigger::new);"
+    ],
+    "content/fancysign/FancySignBlockEntity.java": [
+      "setFrontContent(CodecUtil.decodeNbt(FancySignContent.CODEC, tag.get(FRONT_CONTENT_KEY)));",
+      "setBackContent(CodecUtil.decodeNbt(FancySignContent.CODEC, tag.get(BACK_CONTENT_KEY)));",
+      "tag.put(FRONT_CONTENT_KEY, CodecUtil.encodeNbt(FancySignContent.CODEC, getFrontContent()));",
+      "tag.put(BACK_CONTENT_KEY, CodecUtil.encodeNbt(FancySignContent.CODEC, getBackContent()));",
+      "tag.put(FRONT_CONTENT_KEY, CodecUtil.encodeNbt(FancySignContent.CODEC, getFrontContent()));",
+      "tag.put(BACK_CONTENT_KEY, CodecUtil.encodeNbt(FancySignContent.CODEC, getBackContent()));",
+      "setFrontContent(CodecUtil.decodeNbt(FancySignContent.CODEC, tag.get(FRONT_CONTENT_KEY)));",
+      "setBackContent(CodecUtil.decodeNbt(FancySignContent.CODEC, tag.get(BACK_CONTENT_KEY)));"
+    ],
+    "content/fancysign/FancySignContent.java": [
+      "public static final Codec<FancySignContent> CODEC = RecordCodecBuilder.create(inst -> inst.group( FormattedLine.CODEC.listOf().fieldOf(\"lines\").forGetter(FancySignContent::lines) ).apply(inst, FancySignContent::new));",
+      "public static final StreamCodec<RegistryFriendlyByteBuf, FancySignContent> STREAM_CODEC = StreamCodec.composite( FormattedLine.STREAM_CODEC.apply(ByteBufCodecs.list()), FancySignContent::lines, FancySignContent::new);"
+    ],
+    "content/fancysign/FancySignSyncPacket.java": [
+      "public static final StreamCodec<RegistryFriendlyByteBuf, FancySignSyncPacket> STREAM_CODEC = StreamCodec.composite( FancySignContent.STREAM_CODEC, FancySignSyncPacket::list, BlockPos.STREAM_CODEC, FancySignSyncPacket::pos, ByteBufCodecs.BOOL, FancySignSyncPacket::back, FancySignSyncPacket::new);"
+    ],
+    "content/printingtable/EnchantmentLevelsNumberProvider.java": [
+      "public static final MapCodec<EnchantmentLevelsNumberProvider> CODEC = RecordCodecBuilder.mapCodec(inst -> inst.group( DataComponentType.CODEC.fieldOf(\"data_component\").forGetter(EnchantmentLevelsNumberProvider::dataComponent), NumberProviders.CODEC.fieldOf(\"normal_cost\").forGetter(EnchantmentLevelsNumberProvider::normalCost), NumberProviders.CODEC.optionalFieldOf(\"treasure_cost\").forGetter(EnchantmentLevelsNumberProvider::treasureCost), Codec.unboundedMap(Enchantment.CODEC, Codec.either(NumberProviders.CODEC, LevelBasedValue.CODEC)).optionalFieldOf(\"overrides\", Map.of()).forGetter(EnchantmentLevelsNumberProvider::overrides) ).apply(inst, EnchantmentLevelsNumberProvider::new));"
+    ],
+    "content/printingtable/PrintingTableBindingTypewriterPagesRecipe.java": [
+      "public static final MapCodec<PrintingTableBindingTypewriterPagesRecipe> CODEC = RecordCodecBuilder.mapCodec(inst -> inst.group( Ingredient.CODEC_NONEMPTY.fieldOf(\"ingredient\").forGetter(e -> e.ingredient), Codec.INT.fieldOf(\"duration\").forGetter(e -> e.duration) ).apply(inst, PrintingTableBindingTypewriterPagesRecipe::new));",
+      "public static final StreamCodec<RegistryFriendlyByteBuf, PrintingTableBindingTypewriterPagesRecipe> STREAM_CODEC = StreamCodec.composite( Ingredient.CONTENTS_STREAM_CODEC, e -> e.ingredient, ByteBufCodecs.INT, e -> e.duration, PrintingTableBindingTypewriterPagesRecipe::new);"
+    ],
+    "content/printingtable/PrintingTableBlockEntity.java": [
+      "setMode(CodecUtil.decodeNbt(PrintingTableMode.CODEC, tag.get(MODE_KEY)));",
+      "tag.put(MODE_KEY, CodecUtil.encodeNbt(PrintingTableMode.CODEC, getMode()));"
+    ],
+    "content/printingtable/PrintingTableCloningRecipe.java": [
+      "public static final MapCodec<PrintingTableCloningRecipe> CODEC = RecordCodecBuilder.mapCodec(inst -> inst.group( DataComponentType.CODEC.listOf(1, 256).fieldOf(\"data_components\").forGetter(e -> e.dataComponentTypes), Ingredient.CODEC_NONEMPTY.listOf().fieldOf(\"ingredients\").forGetter(e -> e.ingredients), ItemStack.CODEC.fieldOf(\"result\").forGetter(e -> e.result), Codec.INT.fieldOf(\"duration\").forGetter(e -> e.duration) ).apply(inst, PrintingTableCloningRecipe::new));",
+      "public static final StreamCodec<RegistryFriendlyByteBuf, PrintingTableCloningRecipe> STREAM_CODEC = StreamCodec.composite( DataComponentType.STREAM_CODEC.apply(ByteBufCodecs.list()), e -> e.dataComponentTypes, Ingredient.CONTENTS_STREAM_CODEC.apply(ByteBufCodecs.list()), e -> e.ingredients, ItemStack.STREAM_CODEC, e -> e.result, ByteBufCodecs.INT, e -> e.duration, PrintingTableCloningRecipe::new);"
+    ],
+    "content/printingtable/PrintingTableCloningWithEnchantmentsRecipe.java": [
+      "public static final MapCodec<PrintingTableCloningWithEnchantmentsRecipe> CODEC = RecordCodecBuilder.mapCodec(inst -> inst.group( Ingredient.CODEC_NONEMPTY.listOf().fieldOf(\"ingredients\").forGetter(e -> e.ingredients), ItemStack.CODEC.fieldOf(\"result\").forGetter(e -> e.result), Codec.INT.fieldOf(\"duration\").forGetter(e -> e.duration), NumberProviders.CODEC.optionalFieldOf(\"experience_cost\").forGetter(e -> e.experienceCost) ).apply(inst, PrintingTableCloningWithEnchantmentsRecipe::new));",
+      "public static final StreamCodec<RegistryFriendlyByteBuf, PrintingTableCloningWithEnchantmentsRecipe> STREAM_CODEC = StreamCodec.composite( Ingredient.CONTENTS_STREAM_CODEC.apply(ByteBufCodecs.list()), e -> e.ingredients, ItemStack.STREAM_CODEC, e -> e.result, ByteBufCodecs.INT, e -> e.duration, CodecUtil.toStreamCodec(NumberProviders.CODEC).apply(ByteBufCodecs::optional), e -> e.experienceCost, PrintingTableCloningWithEnchantmentsRecipe::new);"
+    ],
+    "content/printingtable/PrintingTableInputPacket.java": [
+      "public static final StreamCodec<ByteBuf, PrintingTableInputPacket> STREAM_CODEC = StreamCodec.composite( BlockPos.STREAM_CODEC, PrintingTableInputPacket::pos, PrintingTableMode.STREAM_CODEC.apply(ByteBufCodecs::optional), PrintingTableInputPacket::mode, ByteBufCodecs.INT.apply(ByteBufCodecs::optional), PrintingTableInputPacket::experience, PrintingTableInputPacket::new);"
+    ],
+    "content/printingtable/PrintingTableMergingRecipe.java": [
+      "public static final MapCodec<PrintingTableMergingRecipe> CODEC = RecordCodecBuilder.mapCodec(inst -> inst.group( Codec.unboundedMap(BuiltInRegistries.DATA_COMPONENT_TYPE.byNameCodec(), Codec.unboundedMap(Codec.STRING, MergeMethod.CODEC)).fieldOf(\"component_mergers\").forGetter(e -> e.mergers), Ingredient.CODEC_NONEMPTY.fieldOf(\"ingredient\").forGetter(e -> e.ingredient), ItemStack.CODEC.fieldOf(\"result\").forGetter(e -> e.result), Codec.INT.fieldOf(\"duration\").forGetter(e -> e.duration) ).apply(inst, PrintingTableMergingRecipe::new));",
+      "public static final StreamCodec<RegistryFriendlyByteBuf, PrintingTableMergingRecipe> STREAM_CODEC = StreamCodec.composite( CodecUtil.mapStreamCodec(ByteBufCodecs.registry(Registries.DATA_COMPONENT_TYPE), CodecUtil.mapStreamCodec(ByteBufCodecs.STRING_UTF8, MergeMethod.STREAM_CODEC)), e -> e.mergers, Ingredient.CONTENTS_STREAM_CODEC, e -> e.ingredient, ItemStack.STREAM_CODEC, e -> e.result, ByteBufCodecs.INT, e -> e.duration, PrintingTableMergingRecipe::new);",
+      "JsonElement json = CodecUtil.encodeJson(BCUtil.nonNull(type.codec()), stack.get(type));",
+      "stack.set(type, CodecUtil.decodeJson(BCUtil.nonNull(type.codec()), json));",
+      "public static final Codec<MergeMethod> CODEC = CodecUtil.enumCodec(MergeMethod::values);",
+      "public static final StreamCodec<ByteBuf, MergeMethod> STREAM_CODEC = CodecUtil.enumStreamCodec(MergeMethod::values, MergeMethod::ordinal);"
+    ],
+    "content/printingtable/PrintingTableMode.java": [
+      "public static final Codec<PrintingTableMode> CODEC = CodecUtil.enumCodec(PrintingTableMode::values);",
+      "public static final StreamCodec<ByteBuf, PrintingTableMode> STREAM_CODEC = CodecUtil.enumStreamCodec(PrintingTableMode::values, PrintingTableMode::ordinal);"
+    ],
+    "content/printingtable/PrintingTableSetRecipePacket.java": [
+      "public static final StreamCodec<ByteBuf, PrintingTableSetRecipePacket> STREAM_CODEC = StreamCodec.composite( BlockPos.STREAM_CODEC, PrintingTableSetRecipePacket::pos, ByteBufCodecs.INT, PrintingTableSetRecipePacket::duration, ByteBufCodecs.INT, PrintingTableSetRecipePacket::maxDuration, ByteBufCodecs.INT, PrintingTableSetRecipePacket::levelCost, PrintingTableSetRecipePacket::new);"
+    ],
+    "content/printingtable/PrintingTableTankSyncPacket.java": [
+      "public static final StreamCodec<RegistryFriendlyByteBuf, PrintingTableTankSyncPacket> STREAM_CODEC = StreamCodec.composite( BlockPos.STREAM_CODEC, PrintingTableTankSyncPacket::pos, ByteBufCodecs.registry(Registries.FLUID), PrintingTableTankSyncPacket::fluid, ByteBufCodecs.INT, PrintingTableTankSyncPacket::amount, PrintingTableTankSyncPacket::new);"
+    ],
+    "content/stockroomcatalog/StockroomCatalogContent.java": [
+      "public static final Codec<StockroomCatalogContent> CODEC = RecordCodecBuilder.create(inst -> inst.group( GlobalPos.CODEC.listOf().fieldOf(\"positions\").forGetter(StockroomCatalogContent::positions) ).apply(inst, StockroomCatalogContent::new));",
+      "public static final StreamCodec<FriendlyByteBuf, StockroomCatalogContent> STREAM_CODEC = StreamCodec.composite( GlobalPos.STREAM_CODEC.apply(ByteBufCodecs.list()), StockroomCatalogContent::positions, StockroomCatalogContent::new);"
+    ],
+    "content/stockroomcatalog/StockroomCatalogItemEntry.java": [
+      "public static final Codec<StockroomCatalogItemEntry> CODEC = RecordCodecBuilder.create(inst -> inst.group( ItemStack.CODEC.fieldOf(\"item\").forGetter(StockroomCatalogItemEntry::item), Codec.INT.fieldOf(\"count\").forGetter(StockroomCatalogItemEntry::count), BlockPos.CODEC.listOf().fieldOf(\"containers\").forGetter(StockroomCatalogItemEntry::containers) ).apply(inst, StockroomCatalogItemEntry::new));",
+      "public static final StreamCodec<RegistryFriendlyByteBuf, StockroomCatalogItemEntry> STREAM_CODEC = StreamCodec.composite( ItemStack.STREAM_CODEC, StockroomCatalogItemEntry::item, ByteBufCodecs.INT, StockroomCatalogItemEntry::count, BlockPos.STREAM_CODEC.apply(ByteBufCodecs.list()), StockroomCatalogItemEntry::containers, StockroomCatalogItemEntry::new);"
+    ],
+    "content/stockroomcatalog/StockroomCatalogListPacket.java": [
+      "public static final StreamCodec<RegistryFriendlyByteBuf, StockroomCatalogListPacket> STREAM_CODEC = StreamCodec.composite( BlockPos.STREAM_CODEC.apply(ByteBufCodecs.list()), StockroomCatalogListPacket::containers, StockroomCatalogItemEntry.STREAM_CODEC.apply(ByteBufCodecs.list()), StockroomCatalogListPacket::items, StockroomCatalogListPacket::new);"
+    ],
+    "content/stockroomcatalog/StockroomCatalogRequestListPacket.java": [
+      "public static final StreamCodec<ByteBuf, StockroomCatalogRequestListPacket> STREAM_CODEC = StreamCodec.composite( StockroomCatalogSorting.Container.STREAM_CODEC, StockroomCatalogRequestListPacket::containerSorting, StockroomCatalogSorting.Item.STREAM_CODEC, StockroomCatalogRequestListPacket::itemSorting, ByteBufCodecs.either(CodecUtil.INTERACTION_HAND_STREAM_CODEC, BlockPos.STREAM_CODEC), StockroomCatalogRequestListPacket::target, StockroomCatalogRequestListPacket::new);"
+    ],
+    "content/stockroomcatalog/StockroomCatalogSorting.java": [
+      "public static final StreamCodec<ByteBuf, Item> STREAM_CODEC = CodecUtil.enumStreamCodec(Item::values, Item::ordinal);",
+      "public static final StreamCodec<ByteBuf, Container> STREAM_CODEC = CodecUtil.enumStreamCodec(Container::values, Container::ordinal);"
+    ],
+    "content/stockroomcatalog/StockroomCatalogSyncPacket.java": [
+      "public static final StreamCodec<FriendlyByteBuf, StockroomCatalogSyncPacket> STREAM_CODEC = StreamCodec.composite( StockroomCatalogContent.STREAM_CODEC, StockroomCatalogSyncPacket::content, ByteBufCodecs.either(CodecUtil.INTERACTION_HAND_STREAM_CODEC, BlockPos.STREAM_CODEC), StockroomCatalogSyncPacket::target, StockroomCatalogSyncPacket::new);"
+    ],
+    "content/swordpedestal/SwordPedestalBlockEntity.java": [
+      "setColor(CodecUtil.decodeNbt(DyedItemColor.CODEC, tag.get(COLOR_KEY)));",
+      "tag.put(COLOR_KEY, CodecUtil.encodeNbt(DyedItemColor.CODEC, getColor()));",
+      "tag.put(COLOR_KEY, CodecUtil.encodeNbt(DyedItemColor.CODEC, getColor()));",
+      "setColor(CodecUtil.decodeNbt(DyedItemColor.CODEC, tag.get(COLOR_KEY)));"
+    ],
+    "content/tapemeasure/StoredPosition.java": [
+      "public static final Codec<StoredPosition> CODEC = RecordCodecBuilder.create(inst -> inst.group( BlockPos.CODEC.fieldOf(\"position\").forGetter(StoredPosition::position) ).apply(inst, StoredPosition::new));",
+      "public static final StreamCodec<ByteBuf, StoredPosition> STREAM_CODEC = StreamCodec.composite( BlockPos.STREAM_CODEC, StoredPosition::position, StoredPosition::new);"
+    ],
+    "content/typewriter/TypewriterBlockEntity.java": [
+      "page = CodecUtil.decodeNbt(TypewriterPage.CODEC, tag.getCompound(PAGE_KEY));",
+      "tag.put(PAGE_KEY, CodecUtil.encodeNbt(TypewriterPage.CODEC, page));"
+    ],
+    "content/typewriter/TypewriterPage.java": [
+      "public static final Codec<TypewriterPage> CODEC = RecordCodecBuilder.create(inst -> inst.group( Codec.string(0, MAX_LINE_LENGTH).listOf(MAX_LINES, MAX_LINES).fieldOf(\"lines\").forGetter(TypewriterPage::lines), ExtraCodecs.intRange(0, MAX_LINES).optionalFieldOf(\"line\", 0).forGetter(TypewriterPage::line) ).apply(inst, TypewriterPage::new));",
+      "public static final StreamCodec<ByteBuf, TypewriterPage> STREAM_CODEC = StreamCodec.composite( ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), TypewriterPage::lines, ByteBufCodecs.VAR_INT, TypewriterPage::line, TypewriterPage::new);"
+    ],
+    "content/typewriter/TypewriterSyncPacket.java": [
+      "public static final StreamCodec<ByteBuf, TypewriterSyncPacket> STREAM_CODEC = StreamCodec.composite( BlockPos.STREAM_CODEC, TypewriterSyncPacket::pos, TypewriterPage.STREAM_CODEC, TypewriterSyncPacket::page, ByteBufCodecs.BOOL, TypewriterSyncPacket::playSound, TypewriterSyncPacket::new);"
+    ],
+    "init/BCDataComponents.java": [
+      "static <T> Supplier<DataComponentType<T>> register(String name, Codec<T> codec, StreamCodec<? super RegistryFriendlyByteBuf, T> streamCodec) {"
+    ],
+    "init/BCRecipes.java": [
+      "static <T extends Recipe<?>> Supplier<RecipeSerializer<T>> serializer(MapCodec<T> codec, StreamCodec<RegistryFriendlyByteBuf, T> streamCodec) {",
+      "@Override public MapCodec<T> codec() {",
+      "@Override public StreamCodec<RegistryFriendlyByteBuf, T> streamCodec() {"
+    ],
+    "src/api/java/com/github/minecraftschurlimods/bibliocraft/api/datagen/BlockLootTableProvider.java": [
+      "private static final Codec<Optional<WithConditions<LootTable>>> CONDITIONAL_CODEC = ConditionalOps.createConditionalCodecWithConditions(LootTable.DIRECT_CODEC);"
+    ],
+    "util/CodecUtil.java": [
+      "public static final StreamCodec<ByteBuf, InteractionHand> INTERACTION_HAND_STREAM_CODEC = ByteBufCodecs.BOOL.map( bool -> bool ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND, hand -> hand == InteractionHand.MAIN_HAND );",
+      "public static <E extends Enum<E> & StringRepresentable> Codec<E> enumCodec(Supplier<E[]> valuesSupplier) {",
+      "public static <E extends Enum<E>> StreamCodec<ByteBuf, E> enumStreamCodec(Supplier<E[]> valuesSupplier, Function<E, Integer> ordinalSupplier) {",
+      "return ByteBufCodecs.VAR_INT.map(e -> valuesSupplier.get()[e], ordinalSupplier);",
+      "public static <B extends ByteBuf, K, V> StreamCodec<B, Map<K, V>> mapStreamCodec(StreamCodec<? super B, K> keyCodec, StreamCodec<? super B, V> valueCodec) {",
+      "return ByteBufCodecs.map(HashMap::new, keyCodec, valueCodec);",
+      "public static <T> StreamCodec<FriendlyByteBuf, T> toStreamCodec(Codec<T> codec) {",
+      "return new StreamCodec<>() {",
+      "public static <T> Tag encodeNbt(Codec<T> codec, T value) {",
+      "public static <T> T decodeNbt(Codec<T> codec, Tag tag) {",
+      "public static <T> JsonElement encodeJson(Codec<T> codec, T value) {",
+      "public static <T> T decodeJson(Codec<T> codec, JsonElement json) {"
+    ],
+    "util/FormattedLine.java": [
+      "public static final Codec<FormattedLine> CODEC = RecordCodecBuilder.create(inst -> inst.group( Codec.STRING.fieldOf(\"text\").forGetter(FormattedLine::text), Style.Serializer.CODEC.fieldOf(\"style\").forGetter(FormattedLine::style), ExtraCodecs.intRange(MIN_SIZE, MAX_SIZE).fieldOf(\"size\").forGetter(FormattedLine::size), Mode.CODEC.fieldOf(\"mode\").forGetter(FormattedLine::mode), Alignment.CODEC.fieldOf(\"alignment\").forGetter(FormattedLine::alignment) ).apply(inst, FormattedLine::new));",
+      "public static final StreamCodec<RegistryFriendlyByteBuf, FormattedLine> STREAM_CODEC = StreamCodec.composite( ByteBufCodecs.STRING_UTF8, FormattedLine::text, Style.Serializer.TRUSTED_STREAM_CODEC, FormattedLine::style, ByteBufCodecs.INT, FormattedLine::size, Mode.STREAM_CODEC, FormattedLine::mode, Alignment.STREAM_CODEC, FormattedLine::alignment, FormattedLine::new);",
+      "public static final Codec<Mode> CODEC = CodecUtil.enumCodec(Mode::values);",
+      "public static final StreamCodec<ByteBuf, Mode> STREAM_CODEC = CodecUtil.enumStreamCodec(Mode::values, Mode::ordinal);",
+      "public static final Codec<Alignment> CODEC = CodecUtil.enumCodec(Alignment::values);",
+      "public static final StreamCodec<ByteBuf, Alignment> STREAM_CODEC = CodecUtil.enumStreamCodec(Alignment::values, Alignment::ordinal);"
+    ],
+    "util/lectern/OpenBookInLecternPacket.java": [
+      "public static final StreamCodec<RegistryFriendlyByteBuf, OpenBookInLecternPacket> STREAM_CODEC = StreamCodec.composite( BlockPos.STREAM_CODEC, OpenBookInLecternPacket::pos, ItemStack.STREAM_CODEC, OpenBookInLecternPacket::stack, OpenBookInLecternPacket::new);"
+    ],
+    "util/lectern/TakeLecternBookPacket.java": [
+      "public static final StreamCodec<ByteBuf, TakeLecternBookPacket> STREAM_CODEC = StreamCodec.composite( BlockPos.STREAM_CODEC, TakeLecternBookPacket::pos, TakeLecternBookPacket::new);"
+    ],
+    "util/slot/ToggleableSlotSyncPacket.java": [
+      "public static final StreamCodec<ByteBuf, ToggleableSlotSyncPacket> STREAM_CODEC = StreamCodec.composite( BlockPos.STREAM_CODEC, ToggleableSlotSyncPacket::pos, ByteBufCodecs.INT, ToggleableSlotSyncPacket::slot, ByteBufCodecs.BOOL, ToggleableSlotSyncPacket::disabled, ToggleableSlotSyncPacket::new);"
+    ]
+  },
+  "header": {
+    "source": "git 52b2346a13ca9406a0ff3c24c07dfd6e4414d159 (MinecraftschurliMods/Bibliocraft-Legacy, version/1.21.1)"
+  }
+}
