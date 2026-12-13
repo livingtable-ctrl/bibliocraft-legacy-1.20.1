@@ -137,6 +137,15 @@ function plantFault(file) {
   } finally { rmDir(root); }
 }
 
+// the same packet registered to the server in one file and to the client in another: direction-conflict, never the last match
+export function conflictCase() {
+  const files = { 'a/FooPacket.java': 'class FooPacket { static final Type TYPE = new Type(bcLoc("foo")); }', 'a/Net1.java': 'x.playToServer(FooPacket.TYPE, c, h);', 'a/Net2.java': 'x.playToClient(FooPacket.TYPE, c, h);' };
+  const view = { read: (r) => files[r] ?? null };
+  const facts = payloadFacts(view, ['a/FooPacket.java'], Object.keys(files));
+  const one = payloadFacts({ read: (r) => (r === 'a/Net2.java' ? '' : files[r] ?? null) }, ['a/FooPacket.java'], Object.keys(files));
+  return ['a payload registered in two directions', [...facts].some((x) => x.endsWith(':direction-conflict')) && [...one].some((x) => x.endsWith(':server'))];
+}
+
 export function controlCase() {
   const f = `${BASE}init/BCBlocks.java`;
   const root = tempUpstreamRoot([f]);

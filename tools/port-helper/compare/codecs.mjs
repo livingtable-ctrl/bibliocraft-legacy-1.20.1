@@ -174,6 +174,18 @@ function plantFault(file, refs) {
 
 const SAMPLE = 'src/main/java/com/github/minecraftschurlimods/bibliocraft/content/clock/ClockTrigger.java';
 
+// two adjacent field lines of a record codec swapped, no mark: CODEC-REORDERED
+export function reorderCase() {
+  const up = upstreamView();
+  const t = up.read('src/main/java/com/github/minecraftschurlimods/bibliocraft/content/bigbook/WrittenBigBookContent.java');
+  const L = t.split('\n');
+  const i = L.findIndex((l, k) => /fieldOf\(/.test(l) && /fieldOf\(/.test(L[k + 1] || ''));
+  if (i < 0) return ['a swapped codec field order', false];
+  [L[i], L[i + 1]] = [L[i + 1], L[i]];
+  const lines = checkFile(t, L.join('\n'), loadRefs(), 'x');
+  return ['a swapped codec field order', checkFile(t, t, loadRefs(), 'x').length === 0 && lines.some((l) => l.startsWith('CODEC-REORDERED'))];
+}
+
 export function controlCases() {
   const refs = loadRefs();
   const up = upstreamView();

@@ -116,6 +116,22 @@ export function judgePlanted(log) {
   return { lines, caught: caught.length };
 }
 
+// the --coverage verdict: a run with any failure, missing test or failed summary fails before any name is checked
+export function coverageLines(log, declared, coverageText) {
+  const j = judge(log, declared);
+  if (j.lines.length) return j.lines;
+  return judgeCoverage(coverageText, declared, j.passed).lines;
+}
+
+export function coverageFailedCase() {
+  const declared = new Set(['alpha', 'beta']);
+  const cov = '## 1. x\n- `alpha`: a\n'; // the covered name passed; only the uncovered test failed
+  const res = (a, b) => `GAMETEST-RESULT ${a} alpha\nGAMETEST-RESULT ${b} beta\n`;
+  const good = coverageLines(`${res('PASSED', 'PASSED')}All 2 required tests passed :)\n`, declared, cov).length === 0;
+  const bad = coverageLines(`${res('PASSED', 'FAILED')}1 required tests failed :(\n`, declared, cov).length > 0;
+  return ['a coverage run over a failed log', good && bad];
+}
+
 const logFor = (task, kind = 'runGameTestServer') => path.join(repoRoot, 'build', 'logs', `${task}-${kind}.log`);
 
 // ---- control ------------------------------------------------------------------------------------------------------------------
@@ -164,7 +180,7 @@ function main() {
   }
   const j = judge(log, declared);
   if (val('coverage')) {
-    if (j.lines.length) return emit(j.lines, false);
+    if (j.lines.length) return emit(coverageLines(log, declared, ''), false);
     const r = judgeCoverage(fs.readFileSync(path.resolve(repoRoot, val('coverage')), 'utf8'), declared, j.passed);
     if (r.lines.length === 0) { console.log(`COVERAGE OK ${r.n}/${r.total}`); return 0; }
     return emit(r.lines, false);

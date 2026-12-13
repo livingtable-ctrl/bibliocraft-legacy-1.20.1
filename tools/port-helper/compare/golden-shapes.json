@@ -1,0 +1,47 @@
+{
+  "_note": "Hand-written pairs: a 1.21.1 file as upstream writes it and the 1.20.1 file Forge 47.4.10 loads. generated.mjs --control requires rewriteJson+datagenDefaults(upstream) == expected, independent of the upstream tree.",
+  "pairs": [
+    {
+      "name": "advancement with a tag predicate and a mod_loaded condition",
+      "rel": "data/bibliocraft/advancement/recipes/x.json",
+      "upstream": { "neoforge:conditions": [ { "type": "neoforge:mod_loaded", "modid": "buzzier_bees" } ], "parent": "minecraft:recipes/root", "criteria": { "has_gold": { "conditions": { "items": [ { "items": "#c:ingots/gold" } ] }, "trigger": "minecraft:inventory_changed" } }, "requirements": [ [ "has_gold" ] ], "rewards": { "recipes": [ "bibliocraft:x" ] } },
+      "expected": { "conditions": [ { "type": "forge:mod_loaded", "modid": "buzzier_bees" } ], "parent": "minecraft:recipes/root", "criteria": { "has_gold": { "conditions": { "items": [ { "tag": "forge:ingots/gold" } ] }, "trigger": "minecraft:inventory_changed" } }, "requirements": [ [ "has_gold" ] ], "rewards": { "recipes": [ "bibliocraft:x" ] }, "sends_telemetry_event": false }
+    },
+    {
+      "name": "advancement with an item id predicate",
+      "rel": "data/bibliocraft/advancement/recipes/y.json",
+      "upstream": { "parent": "minecraft:recipes/root", "criteria": { "has_x": { "conditions": { "items": [ { "items": "minecraft:stick" } ] }, "trigger": "minecraft:inventory_changed" } }, "requirements": [ [ "has_x" ] ] },
+      "expected": { "parent": "minecraft:recipes/root", "criteria": { "has_x": { "conditions": { "items": [ { "items": [ "minecraft:stick" ] } ] }, "trigger": "minecraft:inventory_changed" } }, "requirements": [ [ "has_x" ] ], "sends_telemetry_event": false }
+    },
+    {
+      "name": "shaped recipe with result id and count 1 and a tag ingredient",
+      "rel": "data/bibliocraft/recipe/s.json",
+      "upstream": { "type": "minecraft:crafting_shaped", "category": "misc", "key": { "#": { "tag": "c:ingots/iron" } }, "pattern": [ "##" ], "result": { "count": 1, "id": "bibliocraft:s" } },
+      "expected": { "type": "minecraft:crafting_shaped", "category": "misc", "key": { "#": { "tag": "forge:ingots/iron" } }, "pattern": [ "##" ], "result": { "item": "bibliocraft:s" }, "show_notification": true }
+    },
+    {
+      "name": "shapeless recipe with count 2 keeps its count and gets no show_notification",
+      "rel": "data/bibliocraft/recipe/l.json",
+      "upstream": { "type": "minecraft:crafting_shapeless", "category": "misc", "ingredients": [ { "item": "minecraft:stick" } ], "result": { "count": 2, "id": "bibliocraft:l" } },
+      "expected": { "type": "minecraft:crafting_shapeless", "category": "misc", "ingredients": [ { "item": "minecraft:stick" } ], "result": { "count": 2, "item": "bibliocraft:l" } }
+    },
+    {
+      "name": "conditional shaped recipe",
+      "rel": "data/bibliocraft/recipe/c.json",
+      "upstream": { "neoforge:conditions": [ { "type": "neoforge:mod_loaded", "modid": "buzzier_bees" } ], "type": "minecraft:crafting_shaped", "key": { "#": { "item": "minecraft:stick" } }, "pattern": [ "#" ], "result": { "count": 1, "id": "bibliocraft:c" } },
+      "expected": { "conditions": [ { "type": "forge:mod_loaded", "modid": "buzzier_bees" } ], "type": "minecraft:crafting_shaped", "key": { "#": { "item": "minecraft:stick" } }, "pattern": [ "#" ], "result": { "item": "bibliocraft:c" }, "show_notification": true }
+    },
+    {
+      "name": "dyed result becomes display.color nbt",
+      "rel": "data/bibliocraft/recipe/d.json",
+      "upstream": { "type": "minecraft:crafting_shapeless", "ingredients": [ { "item": "minecraft:stick" } ], "result": { "components": { "minecraft:dyed_color": { "rgb": -14869215 } }, "count": 1, "id": "bibliocraft:sword_pedestal" } },
+      "expected": { "type": "minecraft:crafting_shapeless", "ingredients": [ { "item": "minecraft:stick" } ], "result": { "item": "bibliocraft:sword_pedestal", "nbt": { "display": { "color": -14869215 } } } }
+    },
+    {
+      "name": "intersection ingredient type id",
+      "rel": "data/bibliocraft/recipe/i.json",
+      "upstream": { "type": "minecraft:crafting_shapeless", "ingredients": [ { "type": "neoforge:intersection", "children": [ { "tag": "c:ingots/iron" } ] } ], "result": { "count": 1, "id": "bibliocraft:i" } },
+      "expected": { "type": "minecraft:crafting_shapeless", "ingredients": [ { "type": "forge:intersection", "children": [ { "tag": "forge:ingots/iron" } ] } ], "result": { "item": "bibliocraft:i" } }
+    }
+  ]
+}

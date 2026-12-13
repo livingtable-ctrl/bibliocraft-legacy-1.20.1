@@ -13,8 +13,9 @@
 //   the 1.20.1 datagen defaults on the expected side only: sends_telemetry_event false (advancements), show_notification true (shaped recipes), result count 1 left out.
 // A `components` key left in the port output is refused (LEFTOVER-COMPONENTS).
 // Files in generated-drops.json are not expected in the port. Blockstates, models and every non-JSON file must be byte-equal (LF-normalised).
-// A 1.21 shape that is not listed here (for example `data_components` of the printing-table recipes) is reported as a difference: the owner of
-// the datagen task asks the coordinator to extend this list; it is never edited to fit.
+// A 1.21 shape that is not listed here is reported as a difference once the port changes it; `data_components`, `component_mergers` and `data_component`
+// of the printing-table recipes are kept unchanged on the expected side (the mod's own serializer reads them), so the port must write them as upstream does.
+// The owner of the datagen task asks the coordinator to extend this list; it is never edited to fit.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -341,7 +342,7 @@ export function extraControls() {
         fs.writeFileSync(path.join(root, rel), JSON.stringify(j));
         const upJson = JSON.parse(up.read(GEN + rel.replace('/recipes/', '/recipe/')));
         // the colour must be the upstream rgb, read independently of the rewrite
-        ok = upJson.result.components['minecraft:dyed_color'].rgb === want.get(rel).json.result.nbt.display.color && compare(root, { subset: true, up, tagMap: tm, drops }).lines.length === 0; compare(root, { subset: true, up, tagMap: tm, drops }).lines.length === 0;
+        ok = upJson.result.components['minecraft:dyed_color'].rgb === want.get(rel).json.result.nbt.display.color && compare(root, { subset: true, up, tagMap: tm, drops }).lines.length === 0;
       }
       out.push(['a correct dyed result written as SNBT is accepted', ok]);
     } finally { rmDir(root); }
@@ -349,7 +350,28 @@ export function extraControls() {
   return out;
 }
 
-export const allControlCases = () => [...controlCases(), ...extraControls()];
+// hand-written golden pairs (golden-shapes.json): independent of the upstream tree, so a rule missing from the rewrite shows up
+export function goldenCases() {
+  const tm = readTagMap(TAGMAP);
+  const g = loadJson(path.join(HERE, 'golden-shapes.json')).pairs;
+  return g.map((p) => [`golden: ${p.name}`, canon(datagenDefaults(mapPath(p.rel), rewriteJson(JSON.parse(JSON.stringify(p.upstream)), tm))) === canon(p.expected)]);
+}
+
+// a shipped c: tag file that is empty must be refused
+export function shippedEmptyCase() {
+  const tm = readTagMap(TAGMAP), drops = loadJson(DROPS).drops;
+  const name = Object.entries(tm.tags).find(([t, e]) => modeOf(e) !== 'mapped' && !t.startsWith('c:dyed/') && !t.includes('player_workstations') && t !== 'c:experience' && t !== 'c:tools')?.[0] || Object.keys(tm.tags).find((t) => modeOf(tm.tags[t]) === 'shipped');
+  const root = tmpDir('t6-shipped');
+  try {
+    const rel = `data/c/tags/items/${name.slice(2)}.json`;
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), JSON.stringify({ values: [] }));
+    const lines = compare(root, { subset: true, up: upstreamView(), tagMap: tm, drops }).lines;
+    return ['an empty port-shipped tag file', lines.some((l) => l.startsWith('SHIPPED-TAG-EMPTY'))];
+  } finally { rmDir(root); }
+}
+
+export const allControlCases = () => [...controlCases(), ...extraControls(), ...goldenCases(), shippedEmptyCase()];
 
 function main() {
   const a = parseArgs(process.argv.slice(2), ['expect-generated-tags', 'expect-code-constants', 'compare', 'plant']);
