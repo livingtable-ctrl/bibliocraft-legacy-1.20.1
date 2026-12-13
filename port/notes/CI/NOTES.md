@@ -21,6 +21,12 @@
 - Medium: once every task has merged the lints judged only the OWNS globs: `ci-scope.mjs lint` now runs the bare whole-tree lint when strict (`cond:lint-full`, planted with a file no task owns).
 - Low: the guard task list is parsed element by element (a double-quoted extra task is refused); `outputs.upToDateWhen { false }` is pinned by `cond:guard-uptodate`; a git failure in the merged signal is an error, not "not merged"; the lib git() control got a Node-independent case (exec options, 5/5); stale header wording fixed.
 
+## Review round 2 (Opus, e72d59bb): 1 High, 1 Medium, 2 Low, 1 Info, all fixed in the next commit
+- High: a step's role was read from its `name:` line too (a lint named "... :forge:build" could take the strict if: and be skipped until T18; B kept always() and was refused): roles now come from the step's `run:` lines only (`runLines`), planted A (lint), C (path scan), D (scoped compile) refused and B accepted; the scope, lint and compile steps must be exactly their one command.
+- Medium: a shallow clone silently un-merged a task whose review.md had moved: `isMerged` throws on a shallow repository (`cond:shallow`, planted with a depth-1 clone) and check-ci requires `fetch-depth: 0` on the checkout (`cond:fetch-depth`).
+- Low: `outputs.upToDateWhen { false }` is pinned inside the `if (compileErrorsExpected)` block; the shell tricks are planted again on the bare lint scripts. Info: the env of the ci-scope steps is on the accepted-by-design list.
+- The plants that put a second `run:` key into the Build step (invalid YAML) were rewritten as one run block.
+
 ## Accepted by design (Info, R23)
 - A wrongly committed review.md turns CI judged/strict early (fails closed).
 - The guard text and the task list can be weakened together by a person who edits both build.gradle and check-ci: it guards mistakes, not deliberate evasion.

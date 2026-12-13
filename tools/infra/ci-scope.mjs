@@ -10,13 +10,14 @@
 // its tests sit under T17's folder) are NOT judged by design. CI is STRICT (strict `./gradlew :forge:build` and the GameTests required, no code change) once every
 // task of FULL_AFTER has merged: T8-T17 and the integration task T18, so the strict build is proven on T18's own branch before it merges ("until T18", brief).
 // ACCEPTED BY DESIGN (Info, R23: crafted input in an internal tool; re-read whenever this file changes):
+//  - the env: of the ci-scope steps is not restricted (SWEEP_ORIGIN_DIR re-roots the tool, GITHUB_OUTPUT redirects status): every value that is not a crafted decoy tree fails closed;
 //  - the merged signal is a file in the tree: a wrongly committed review.md turns CI strict or judged early (fails closed: red, never green);
 //  - the compile step sets BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED and BIBLIOCRAFT_CI_SCOPED_COMPILE only in the Gradle child's environment; forge/build.gradle lets
 //    that pair through on GitHub Actions only for exactly the four compile task names. A person who edits both this file and build.gradle can weaken it: it guards mistakes.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { git, reportControl, rmDir, tmpDir } from './lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -34,7 +35,8 @@ const reviewPath = (t) => `port/notes/${t}/review.md`;
 // merged = the note exists, or HEAD's history ever added it
 export function isMerged(root, t) {
   if (fs.existsSync(path.join(root, reviewPath(t)))) return true;
-  // a git failure is an error, never "not merged"
+  // a shallow clone cannot see a review.md that was added and later moved: refuse it (the workflow checks out with fetch-depth: 0); a git failure is an error, never "not merged"
+  if (git(['rev-parse', '--is-shallow-repository'], { cwd: root }).trim() === 'true') throw new Error('shallow clone: the history that proves a task merged is missing (check out with fetch-depth: 0)'); // cond:shallow
   return git(['log', '-1', '--diff-filter=A', '--format=%H', 'HEAD', '--', reviewPath(t)], { cwd: root }).trim() !== ''; // cond:history
 }
 
@@ -225,10 +227,15 @@ function control() {
     // strict: the whole tree is linted, including a file no task owns
     const strictLint = mk('strictlint', { merged: FULL_AFTER, tasks: FULL_AFTER, files: { 'forge/src/main/java/x/newpkg/N.java': dirty } });
     cases.push(['once every task has merged, the lints judge the whole tree: a dirty file that no task owns fails the residue lint (exit 1), and a clean tree passes both', run(strictLint, ['lint', 'residue']).status === 1 && LINTS.every((n) => run(mk(`strictclean-${n}`, { merged: FULL_AFTER, tasks: FULL_AFTER, files: { 'forge/src/main/java/x/newpkg/N.java': clean } }), ['lint', n]).status === 0)]);
-    // merged signal
     const hist = mk('hist', { merged: ['T8'] });
     fs.rmSync(path.join(hist, reviewPath('T8')));
     commit(hist, 'move the note');
+    // shallow clone: a note that was added and then moved is invisible, so the step must fail, not read the task as unmerged
+    const shallow = path.join(base, 'shallow');
+    git(['clone', '-q', '--depth', '1', pathToFileURL(hist).href, shallow], { cwd: base });
+    const sh = run(shallow, ['status']);
+    cases.push(['in a shallow clone (depth 1) of a repository where a review.md was added and later moved, status fails (exit 1) instead of reading the task as unmerged, and the full clone counts it', sh.status === 1 && sh.text.includes('shallow clone') && run(hist, ['status']).text.includes('1 of 10 porting tasks merged (T8)')]);
+    // merged signal
     cases.push(['a task whose review.md was added once and later deleted still counts as merged; one never added does not', isMerged(hist, 'T8') && !isMerged(hist, 'T9')]);
     // strict
     const fullRoot = mk('full', { merged: FULL_AFTER, tasks: FULL_AFTER });
