@@ -237,6 +237,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exit(cmdReport(rest, ROOT, path.resolve(ROOT, '..', '..', '..', 'reports', 'Codemod for 1.21 to 1.20.1 changes.md'), { RULES, checkTask, listTasks }));
   }
   const run = { rules: cmdRules, check: cmdCheck, aggregate: cmdAggregate }[cmd];
-  if (!run) { console.log('usage: timelog.mjs rules --from <report> | check --task T<n> | aggregate [--check] | --control'); process.exit(2); }
+  if (!run) { console.log('usage: timelog.mjs rules --from <report> | check --task T<n> | aggregate [--check] | report --check <decision.md> [--plant] | report --print | report --control | --control'); process.exit(2); }
   process.exit(run(rest));
 }
