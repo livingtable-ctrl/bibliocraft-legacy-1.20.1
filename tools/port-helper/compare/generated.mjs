@@ -7,8 +7,11 @@
 // --compare rewrites ONLY the upstream side into the expected 1.20.1 form and then requires the port to equal it exactly:
 //   plural folders (recipes, loot_tables, advancements, tags/items|blocks|fluids; tags/enchantment stays singular),
 //   `c:` tag ids through tag-map.json (a `mapped` tag is replaced by its target; `shipped` and `composite` tags keep their `c:` id),
-//   recipe result `id` -> `item`, advancement item predicate string -> one-element list,
-//   `neoforge:` -> `forge:` (keys and type ids), `minecraft:copy_components` -> `seamkit:copy_components`.
+//   recipe result `id` -> `item`, advancement item predicate: an item id string -> one-element list, a `#tag` string -> `tag` (never an items list of tags),
+//   `neoforge:conditions` -> `conditions`, other `neoforge:` keys and all type ids -> `forge:`, `minecraft:copy_components` -> `seamkit:copy_components`,
+//   result `components` -> Forge `nbt` in Seam Kit's encoding (dyed_color -> display.color; any other component stops the tool),
+//   the 1.20.1 datagen defaults on the expected side only: sends_telemetry_event false (advancements), show_notification true (shaped recipes), result count 1 left out.
+// A `components` key left in the port output is refused (LEFTOVER-COMPONENTS).
 // Files in generated-drops.json are not expected in the port. Blockstates, models and every non-JSON file must be byte-equal (LF-normalised).
 // A 1.21 shape that is not listed here (for example `data_components` of the printing-table recipes) is reported as a difference: the owner of
 // the datagen task asks the coordinator to extend this list; it is never edited to fit.
@@ -98,6 +101,28 @@ export function mapPath(rel) {
   return `data/${m[1]}/${parts.join('/')}`;
 }
 
+// Result `components` -> Forge `nbt`, the encoding Seam Kit's DataComponents/VanillaAccessors use on 1.20.1:
+//   minecraft:dyed_color {rgb} (show_in_tooltip absent or true) -> display.color = rgb  (VanillaAccessors.dyedColor: putInt(COLOR, rgb); the tooltip
+//   flag is HideFlags bit 64, set only when the flag is false).
+// Any other component, or a dyed_color with other fields, has no encoding read from Seam Kit here: stop and ask (throws, never guessed).
+export function componentNbt(components) {
+  const keys = Object.keys(components);
+  for (const k of keys) {
+    if (k !== 'minecraft:dyed_color') throw new Error(`NO-ENCODING result component ${k} has no Seam Kit nbt encoding in this tool`);
+    const v = components[k];
+    if (!v || typeof v !== 'object' || !Number.isInteger(v.rgb) || Object.keys(v).some((x) => x !== 'rgb' && !(x === 'show_in_tooltip' && v[x] === true))) throw new Error(`NO-ENCODING dyed_color shape ${JSON.stringify(v)}`);
+  }
+  return { display: { color: components['minecraft:dyed_color'].rgb } };
+}
+
+// The three 1.20.1 datagen defaults, applied to the expected side only, per file kind and only with these values:
+//   advancements: sends_telemetry_event: false; shaped recipes (minecraft:crafting_shaped): show_notification: true; a result count of 1 is left out.
+export function datagenDefaults(rel, json) {
+  if (/\/advancements\//.test(rel) && !('sends_telemetry_event' in json)) json.sends_telemetry_event = false;
+  if (/\/recipes\//.test(rel) && json.type === 'minecraft:crafting_shaped' && !('show_notification' in json)) json.show_notification = true;
+  return json;
+}
+
 export function rewriteJson(v, tagMap, key = '') {
   const ref = (s) => {
     const m = /^(#?)(c:[a-z0-9_/]+)$/.exec(s);
@@ -114,11 +139,21 @@ export function rewriteJson(v, tagMap, key = '') {
   if (v && typeof v === 'object') {
     const o = {};
     for (const [k, x] of Object.entries(v)) {
-      const nk = k.startsWith('neoforge:') ? `forge:${k.slice(9)}` : k;
+      // Forge 47's RecipeManager and advancement loader read the plain key `conditions`; only the condition type ids are forge:-prefixed
+      const nk = k === 'neoforge:conditions' ? 'conditions' : k.startsWith('neoforge:') ? `forge:${k.slice(9)}` : k;
       o[nk] = rewriteJson(x, tagMap, k);
     }
     if (o.result && typeof o.result === 'object' && !Array.isArray(o.result) && 'id' in o.result && !('item' in o.result)) { o.result = { item: o.result.id, ...Object.fromEntries(Object.entries(o.result).filter(([k]) => k !== 'id')) }; }
-    if (typeof o.items === 'string') o.items = [o.items];
+    if (o.result && typeof o.result === 'object' && !Array.isArray(o.result)) {
+      // 1.20.1 datagen leaves out a count of 1
+      if (o.result.count === 1) delete o.result.count;
+      // result components -> Forge nbt, in Seam Kit's encoding (see componentNbt)
+      if ('components' in o.result) { o.result.nbt = componentNbt(o.result.components); delete o.result.components; }
+    }
+    // an advancement item predicate: a "#tag" string is the 1.20.1 `tag` field (never an items list of tags); an item id string is a one-element list
+    if (typeof o.items === 'string') {
+      if (o.items.startsWith('#')) { o.tag = o.items.slice(1); delete o.items; } else o.items = [o.items];
+    }
     return o;
   }
   return v;
@@ -126,6 +161,7 @@ export function rewriteJson(v, tagMap, key = '') {
 
 const sortKeys = (v) => (Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v);
 const canon = (v) => JSON.stringify(sortKeys(v));
+const hasKey = (v, k) => (Array.isArray(v) ? v.some((x) => hasKey(x, k)) : v && typeof v === 'object' ? Object.keys(v).some((x) => x === k || hasKey(v[x], k)) : false);
 const lf = (b) => Buffer.from(b.toString('utf8').replace(/\r\n?/g, '\n'), 'utf8');
 
 function listFiles(dir, base = dir, out = []) {
@@ -144,7 +180,7 @@ export function expectedTree(up, tagMap, drops) {
     const sub = rel.slice(GEN.length);
     if (drops.includes(sub)) continue;
     const dest = mapPath(sub);
-    if (sub.endsWith('.json') && sub.startsWith('data/')) out.set(dest, { json: rewriteJson(JSON.parse(up.read(rel)), tagMap) });
+    if (sub.endsWith('.json') && sub.startsWith('data/')) out.set(dest, { json: datagenDefaults(dest, rewriteJson(JSON.parse(up.read(rel)), tagMap)) });
     else out.set(dest, { bytes: lf(up.buf(rel)) });
   }
   return out;
@@ -166,6 +202,11 @@ export function compare(dir, { subset = false, up = upstreamView(), tagMap = rea
     if (w.json) {
       let got;
       try { got = JSON.parse(raw.toString('utf8')); } catch { lines.push(`BAD-JSON ${p}`); continue; }
+      if (hasKey(got, 'components')) { lines.push(`LEFTOVER-COMPONENTS ${p}`); continue; } // a 1.21 data component left in 1.20.1 output: Forge 47 ignores it
+      if (got && got.result && typeof got.result.nbt === 'string') { // SNBT form of exactly the declared dyed-colour nbt is the same value
+        const m = /^\{display:\{color:(-?\d+)\}\}$/.exec(got.result.nbt.replace(/\s+/g, ''));
+        if (m) got.result.nbt = { display: { color: Number(m[1]) } };
+      }
       if (canon(got) !== canon(w.json)) { lines.push(`DIFFERS ${p}`); continue; }
     } else if (!lf(raw).equals(w.bytes)) { lines.push(`BYTES ${p}`); continue; }
     ok++;
@@ -263,6 +304,11 @@ export function extraControls() {
   const shapes = [
     ['a recipe result left as id', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.result && j.result.item) { j.result = { id: j.result.item, count: j.result.count }; return true; } return false; }],
     ['an advancement item predicate left as a string', /^data\/bibliocraft\/advancements\/.+\.json$/, (j) => { const c = Object.values(j.criteria || {})[0]; const it = c && c.conditions && c.conditions.items && c.conditions.items[0]; if (it && Array.isArray(it.items)) { it.items = it.items[0]; return true; } return false; }],
+    ['an advancement tag predicate written as an items list of tags', /^data\/bibliocraft\/advancements\/.+\.json$/, (j) => { const c = Object.values(j.criteria || {})[0]; const it = c && c.conditions && c.conditions.items && c.conditions.items[0]; if (it && typeof it.tag === 'string') { it.items = ['#' + it.tag]; delete it.tag; return true; } return false; }],
+    ['forge:conditions on a recipe (Forge 47 reads conditions)', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.conditions) { j['forge:conditions'] = j.conditions; delete j.conditions; return true; } return false; }],
+    ['a result component left in the port output', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.result && j.result.nbt) { j.result.components = { 'minecraft:dyed_color': { rgb: j.result.nbt.display.color } }; delete j.result.nbt; return true; } return false; }],
+    ['a wrong sends_telemetry_event value', /^data\/bibliocraft\/advancements\/.+\.json$/, (j) => { j.sends_telemetry_event = true; return true; }],
+    ['a wrong show_notification value', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { if (j.type === 'minecraft:crafting_shaped') { j.show_notification = false; return true; } return false; }],
     ['a neoforge: key left in a recipe', /^data\/bibliocraft\/recipes\/.+\.json$/, (j) => { j['neoforge:conditions'] = [{ type: 'neoforge:mod_loaded', modid: 'x' }]; return true; }],
   ];
   for (const [name, re, mutate] of shapes) {
@@ -281,6 +327,22 @@ export function extraControls() {
     out.push([name, caught]);
   }
   void first;
+  // positive control: a correct 1.20.1 datagen shape (SNBT string nbt) is accepted
+  {
+    const root = tmpDir('t6-shape');
+    try {
+      const rel = [...want.keys()].find((k) => /^data\/bibliocraft\/recipes\/.+\.json$/.test(k) && want.get(k).json.result && want.get(k).json.result.nbt);
+      let ok = false;
+      if (rel) {
+        const j = JSON.parse(JSON.stringify(want.get(rel).json));
+        j.result.nbt = `{display:{color:${j.result.nbt.display.color}}}`;
+        fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+        fs.writeFileSync(path.join(root, rel), JSON.stringify(j));
+        ok = compare(root, { subset: true, up, tagMap: tm, drops }).lines.length === 0;
+      }
+      out.push(['a correct dyed result written as SNBT is accepted', ok]);
+    } finally { rmDir(root); }
+  }
   return out;
 }
 
