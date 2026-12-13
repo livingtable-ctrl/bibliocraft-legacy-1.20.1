@@ -141,7 +141,7 @@ function pipeWithoutPipefail(step) {
   return pipeAt >= 0 && !shell && !(setAt >= 0 && setAt <= pipeAt);
 }
 
-// forge/build.gradle must refuse the compile-errors switch on GitHub Actions (a repository or organisation variable is invisible to a workflow scan)
+// forge/build.gradle must refuse the compile-errors switch on GitHub Actions (an env built from an expression, $GITHUB_ENV or a self-hosted runner could set it where a scan of the workflow text cannot see)
 export function guardProblems(gradleText) {
   const p = [];
   const lines = gradleText.replace(/\r\n?/g, '\n').split('\n').filter((l) => !/^\s*\/\//.test(l));

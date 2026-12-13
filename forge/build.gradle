@@ -246,7 +246,7 @@ tasks.withType(AbstractArchiveTask).configureEach {
 // without failing, so compileJava also runs while compileApiJava (T8's files) is still broken, and the log holds the errors of
 // all source sets for tools/owned-errors.mjs. A normal build never sets it.
 def compileErrorsExpected = System.getenv('BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED') == '1'
-// CI must never run with compile errors tolerated (a workflow, repository or organisation variable could set it): refuse on GitHub Actions
+// CI must never run with compile errors tolerated (a workflow env built from an expression, $GITHUB_ENV or a self-hosted runner could set it, which a scan of the workflow text cannot see): refuse on GitHub Actions
 if (compileErrorsExpected && System.getenv('GITHUB_ACTIONS') == 'true') {
     throw new GradleException('BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED must not be set in CI: javac errors would not fail the build')
 }
