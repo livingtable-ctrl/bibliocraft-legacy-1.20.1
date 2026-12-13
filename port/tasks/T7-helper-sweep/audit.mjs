@@ -56,7 +56,7 @@ function replacedPaths(root) {
 export function audit(root, rev, { requireClean = true, base: taskBase } = {}) {
   const problems = [];
   const fail = (m) => ({ problems: [m], files: 0, javaChanged: 0, lines: 0 });
-  const tree = (r, dir) => new Map(gitOut(root, ['ls-tree', '-r', r, '--', dir]).split('\n').filter(Boolean).map((l) => { const m = /^\d+ blob ([0-9a-f]+)\t(.+)$/.exec(l); return [m[2].slice(dir.length + 1), m[1]]; }));
+  const tree = (r, dir) => new Map(gitOut(root, ['ls-tree', '-r', '-z', r, '--', dir]).split('\0').filter(Boolean).map((l) => { const m = /^\d+ blob ([0-9a-f]+)\t(.+)$/s.exec(l); return [m[2].slice(dir.length + 1), m[1]]; }));
   let upstream, head, start = null;
   try {
     gitOut(root, ['rev-parse', '--verify', `${rev}^{commit}`]);
@@ -68,7 +68,7 @@ export function audit(root, rev, { requireClean = true, base: taskBase } = {}) {
   const exempt = new Set([...replacedPaths(root), ...T1_ADDED]);
   const table = loadTable(TABLE);
   if (requireClean && gitOut(root, ['status', '--porcelain', '--', 'forge/src']).trim() !== '') problems.push('forge/src has uncommitted changes (the audit judges what is committed: commit or revert them first)'); // cond:dirty
-  const strict = new TextDecoder('utf-8', { fatal: true });
+  const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }); // ignoreBOM keeps a leading BOM in the text, as rewrite.mjs does
   let javaChanged = 0, lines = 0;
   for (const [rel, sha] of head) {
     if (exempt.has(rel)) {
@@ -91,6 +91,7 @@ export function audit(root, rev, { requireClean = true, base: taskBase } = {}) {
     for (const l of diff) problems.push(`${rel}: differs from what the rules produce on the upstream text: ${l.slice(0, 120)}`); // cond:line
     if (!diff.length) problems.push(`${rel}: differs from what the rules produce in bytes a line diff cannot show (a stray CR, a changed encoding)`); // cond:invisible
   }
+  if (start) for (const rel of exempt) if (start.has(rel) && !head.has(rel)) problems.push(`${rel}: a T1 file that existed at the task base ${taskBase} is gone (T7 must not delete it)`); // cond:exempt-gone
   for (const rel of upstream.keys()) if (!exempt.has(rel) && !head.has(rel)) problems.push(`${rel}: an upstream file is gone (deleted)`); // cond:deleted
   return { problems, files: head.size, javaChanged, lines };
 }
@@ -106,10 +107,10 @@ export function resourcesCheck(dir) {
   let texts = 0;
   for (const f of files) {
     if (!/neoforge\.mods\.toml$/.test(f) && (movePath(f) !== f || singularExtra(f))) problems.push(`${f}: a singular datapack folder`); // cond:res-singular
-    let text;
-    try { text = new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(path.join(dir, f))); } catch { continue; } // binary files (png, ogg) hold no key
-    texts++;
-    if (/neoforge:/i.test(text)) problems.push(`${f}: a neoforge: key or id`); // cond:res-key
+    const bytes = fs.readFileSync(path.join(dir, f));
+    // every file is searched as raw bytes (a Latin-1 .cfg too); the UTF-8 count is only what the report says it read
+    try { new TextDecoder('utf-8', { fatal: true }).decode(bytes); texts++; } catch { /* binary (png, ogg) or a legacy encoding */ }
+    if (/neoforge:/i.test(bytes.toString('latin1'))) problems.push(`${f}: a neoforge: key or id`); // cond:res-key
   }
   return { problems, files: files.length, texts };
 }
@@ -126,10 +127,10 @@ function control() {
     const swept = rewriteSource(orig, table).out;
     const LATIN = Buffer.concat([Buffer.from('package x;\n// '), Buffer.from([0xe9]), Buffer.from('\nclass L {}\n')]);
     const TOML = 'modLoader="javafml"\n';
-    put(`src/${A}`, orig); put(`src/${J}`, '{"a":1}\n'); put('src/main/java/x/Same.java', 'package x;\nclass Same {}\n'); put('src/main/java/x/L.java', LATIN);
+    put(`src/${A}`, orig); put(`src/${J}`, '{"a":1}\n'); put('src/main/java/x/Same.java', 'package x;\nclass Same {}\n'); put('src/main/java/x/L.java', LATIN); put('src/main/java/x/B.java', Buffer.from('\ufeff' + orig, 'utf8'));
     g(['init', '-q']); g(['add', '-A']); g(['commit', '-q', '-m', 'upstream']);
     const rev = g(['rev-parse', 'HEAD']).stdout.trim();
-    const state = (javaA) => { fs.rmSync(path.join(tmp, 'forge'), { recursive: true, force: true }); put(`forge/src/${A}`, javaA); put(`forge/src/${J}`, '{"a":1}\n'); put('forge/src/main/java/x/Same.java', 'package x;\nclass Same {}\n'); put('forge/src/main/java/x/L.java', LATIN); put('forge/src/main/resources/META-INF/mods.toml', TOML); };
+    const state = (javaA) => { fs.rmSync(path.join(tmp, 'forge'), { recursive: true, force: true }); put(`forge/src/${A}`, javaA); put(`forge/src/${J}`, '{"a":1}\n'); put('forge/src/main/java/x/Same.java', 'package x;\nclass Same {}\n'); put('forge/src/main/java/x/L.java', LATIN); put('forge/src/main/java/x/B.java', Buffer.from('\ufeff' + swept, 'utf8')); put('forge/src/main/resources/META-INF/mods.toml', TOML); };
     state(orig); g(['add', '-A']); g(['commit', '-q', '-m', 'task base: T1 layout, nothing swept']);
     const base = g(['rev-parse', 'HEAD']).stdout.trim();
     const reset = () => state(swept);
@@ -137,7 +138,7 @@ function control() {
     const run = (opts = {}) => { try { if (!opts.noCommit) { g(['add', '-A']); g(['commit', '-q', '-m', 'case', '--allow-empty']); } return audit(tmp, rev, { requireClean: !!opts.noCommit, base }); } catch (e) { return { problems: [`CRASH ${String(e.message).split('\n')[0]}`], javaChanged: 0 }; } };
     reset();
     const clean = run();
-    cases.push(['a file swept by the rules passes (an import, a K4 constant), unchanged files and the unchanged T1 files pass', swept !== orig && clean.problems.length === 0 && clean.javaChanged === 1]);
+    cases.push(['a file swept by the rules passes (an import, a K4 constant), also one that starts with a BOM kept as it was, and unchanged files and the unchanged T1 files pass', swept !== orig && clean.problems.length === 0 && clean.javaChanged === 2]);
     reset(); put(`forge/src/${A}`, swept.replace('int other = 1;', 'int other = 2;'));
     cases.push(['one changed non-import line fails the audit', run().problems.some((p) => p.includes('differs from what the rules produce') && p.includes('int other'))]);
     reset(); put(`forge/src/${A}`, swept + '// extra\n');
@@ -150,6 +151,10 @@ function control() {
     cases.push(['moving a rewritten line fails the audit', run().problems.some((p) => p.includes('differs from what the rules produce'))]);
     reset(); put(`forge/src/${A}`, swept.replace('\n', '\r\n'));
     cases.push(['one CRLF in an LF file (invisible to a line diff) fails the audit', run().problems.some((p) => p.includes('A.java') && p.includes('bytes a line diff cannot show'))]);
+    reset(); put('forge/src/main/java/x/B.java', Buffer.from(swept, 'utf8'));
+    cases.push(['a swept file whose leading BOM was stripped fails the audit', run().problems.some((p) => p.includes('B.java') && p.includes('differs'))]);
+    reset(); fs.rmSync(path.join(tmp, 'forge', 'src', 'main', 'resources', 'META-INF', 'mods.toml'));
+    cases.push(['deleting a T1 file (mods.toml) that existed at the task base fails the audit', run().problems.some((p) => p.includes('mods.toml') && p.includes('is gone'))]);
     reset(); put('forge/src/main/java/x/L.java', Buffer.concat([Buffer.from('package x;\n// '), Buffer.from('\ufffd'), Buffer.from('\nclass L {}\n')]));
     cases.push(['an upstream file that is not valid UTF-8, changed in the port, fails the audit instead of being judged on a lossy decode', run().problems.some((p) => p.includes('L.java') && p.includes('not valid UTF-8'))]);
     reset(); put('forge/src/main/resources/META-INF/mods.toml', TOML + '# edited by T7\n');
@@ -180,6 +185,7 @@ function control() {
     cases.push(['a singular datapack folder fails', mkres({ 'data/x/recipe/r.json': '{}\n' }).problems.some((x) => x.includes('singular datapack folder'))]);
     cases.push(['a neoforge: key in a JSON file fails', mkres({ 'assets/x/models/m.json': '{"neoforge:conditions":[]}\n' }).problems.some((x) => x.includes('m.json') && x.includes('neoforge:'))]);
     cases.push(['a singular folder only T2\'s extra list knows (data/x/tags/entity_type) fails', mkres({ 'data/x/tags/entity_type/e.json': '{}\n' }).problems.some((x) => x.includes('singular datapack folder'))]);
+    cases.push(['a neoforge: key in a Latin-1 encoded .cfg file (not valid UTF-8) fails', mkres({ 'META-INF/x.cfg': Buffer.concat([Buffer.from('a=neoforge:b # '), Buffer.from([0xe9]), Buffer.from('\n')]) }).problems.some((x) => x.includes('x.cfg'))]);
     cases.push(['a neoforge: key in a .bbmodel file (an extension no allowlist would name) fails', mkres({ 'blockbench/m.bbmodel': '{"a":"neoforge:x"}\n' }).problems.some((x) => x.includes('m.bbmodel'))]);
     reset();
     cases.push(['an unknown revision fails the audit', audit(tmp, '0000000000000000000000000000000000000000').problems.length > 0]);
