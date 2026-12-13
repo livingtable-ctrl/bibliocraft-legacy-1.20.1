@@ -14,7 +14,7 @@
 //   node tools/port-helper/resources/resources.mjs --dry-run --upstream <rev> [--compare port/API-DELTA.md]
 //                                                                                           same over upstream's generated data in git (read only)
 //   node tools/port-helper/resources/resources.mjs --apply <dir>                           rewrite the folder in place
-//   node tools/port-helper/resources/resources.mjs --check <dir> --tag-map <tag-map.json>  fail while any shape listed above is left (c: tag references AND data/c/tags definition files)
+//   node tools/port-helper/resources/resources.mjs --check <dir> --tag-map <tag-map.json>  fail while any covered shape (the first list above) is left (c: tag references AND data/c/tags definition files)
 //   node tools/port-helper/resources/resources.mjs --control                               planted-fault control (temp root under os.tmpdir())
 //   add --list to print every move, not only the counts
 //
@@ -58,11 +58,14 @@ export function movePath(p) {
 const NEO = /(?<![a-z0-9_.-])neoforge:[a-z0-9_./-]*/g;
 const REWRITABLE = new Set(['neoforge:mod_loaded', 'neoforge:intersection']);
 export const hasNeoforgeKey = (text) => /(?<![a-z0-9_.-])neoforge:/.test(text);
-export function rewriteKeys(text) {
-  return text.replace(/"neoforge:conditions"(\s*:)/g, '"conditions"$1').replace(NEO, (id) => (REWRITABLE.has(id) ? `forge:${id.slice(9)}` : id));
+// Forge 47 reads "conditions" only in recipes and advancements, so the key is rewritten only under those folders; elsewhere it stays and is flagged
+const CONDITIONS_FOLDERS = /(?:^|\/)data\/[^/]+\/(?:recipes?|advancements?)\//;
+export function rewriteKeys(text, p = '') {
+  const keyed = CONDITIONS_FOLDERS.test(p) ? text.replace(/"neoforge:conditions"(\s*:)/g, '"conditions"$1') : text;
+  return keyed.replace(NEO, (id) => (REWRITABLE.has(id) ? `forge:${id.slice(9)}` : id));
 }
 // neoforge: ids that rewriteKeys leaves alone: hand work
-export const handWorkIds = (text) => [...new Set((rewriteKeys(text).match(NEO) ?? []))];
+export const handWorkIds = (text, p = '') => [...new Set((rewriteKeys(text, p).match(NEO) ?? []))];
 export const hasForgeConditionsKey = (text) => /"forge:conditions"\s*:/.test(text);
 export const hasCopyComponents = (text) => text.includes('"minecraft:copy_components"');
 
@@ -145,7 +148,7 @@ export function plan(src) {
     if (to !== p) moves.push([p, to]);
     if (TEXT_EXT.test(p)) {
       const t = src.read(p);
-      if (hasNeoforgeKey(t)) { keyFiles.push(p); const h = handWorkIds(t); if (h.length) handWork.push([p, h]); }
+      if (hasNeoforgeKey(t)) { keyFiles.push(p); const h = handWorkIds(t, p); if (h.length) handWork.push([p, h]); }
       if (hasCopyComponents(t)) copyFiles.push(p);
       if (t.includes('"neoforge:conditions"')) condFiles++;
       if (t.includes('"neoforge:intersection"')) interFiles++;
@@ -170,7 +173,7 @@ export function apply(dir) {
     const abs = path.join(dir, p);
     if (TEXT_EXT.test(p)) {
       const t = fs.readFileSync(abs, 'utf8');
-      const n = rewriteKeys(t);
+      const n = rewriteKeys(t, p);
       if (n !== t) { fs.writeFileSync(abs, n); rewritten++; }
     }
     const to = movePath(p);
@@ -324,7 +327,13 @@ function control() {
     const badMap2 = path.join(root, 'bad-map2.json');
     fs.writeFileSync(badMap2, JSON.stringify({ portShipped: { 'c:feathers': true } }));
     const bm2 = spawnSync(process.execPath, [self, '--check', clean, '--tag-map', badMap2], { encoding: 'utf8' });
+    const loot = path.join(root, 'loot');
+    w(loot, 'data/bibliocraft/loot_table/l.json', '{"neoforge:conditions":[]}');
+    apply(loot);
+    const lootAfter = fs.readFileSync(path.join(loot, 'data/bibliocraft/loot_tables/l.json'), 'utf8');
+    const lootRun = cli(loot);
     const extra = [
+      ['the conditions key outside recipes and advancements is left alone and flagged', lootAfter.includes('"neoforge:conditions"') && lootRun.status === 1 && /VIOLATION NEOFORGE-KEY/.test(lootRun.stdout)],
       ['a c: tag mapped to a vanilla tag (object target form) fails as C-TAG-MAPPED', van.status === 1 && /VIOLATION C-TAG-MAPPED/.test(van.stdout)],
       ['a leftover definition file of a mapped c: tag fails as C-TAG-MAPPED', dt.status === 1 && /VIOLATION C-TAG-MAPPED data\/c\/tags\/items\/ingots\/iron\.json/.test(dt.stdout)],
       ['a folder holding no data/ file is refused (exit 2)', cli(cacheOnly).status === 2],
