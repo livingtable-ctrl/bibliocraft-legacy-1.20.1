@@ -34,6 +34,9 @@
 - Low 4: this file said 18 cases / 9 conditions: now 19 / 10.
 - Info: bare lints with arguments, scan-paths without --history, multi-line pwsh Build, sparse-checkout, timeout-minutes 0 (all as accepted by the 28d0c620 checker); `./gradlew ... && echo built` added to the check-ci header list.
 
+## Ruling R5-21 (coordinator): T1 is closed
+T1 keeps the evidence its review gate (G23) earned at f9dc8a2 and is not re-run. A later change to a file T1 owned is judged by the review gate of the task that makes it: this note's review.md covers every T1-owned file changed here (check-ci.mjs, lib.mjs, owned-errors.mjs, build.yml, build.gradle; also the new ci-scope.mjs). Only the T1 gates whose definitions changed (G12, G15, G21) were re-run, never the whole ledger with --reverify; G23 was not forced to re-run and its old evidence line is untouched.
+
 ## Accepted by design (Info, R23)
 - A wrongly committed review.md turns CI judged/strict early (fails closed).
 - The guard text and the task list can be weakened together by a person who edits both build.gradle and check-ci: it guards mistakes, not deliberate evasion.
