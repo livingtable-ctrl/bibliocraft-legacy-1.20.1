@@ -14,7 +14,7 @@
 //  - key case and duplicate keys (`If:`, `Continue-On-Error:`, a duplicate `run:`, `on:`, `push:`, `jobs:` or job id): GitHub most likely rejects these loudly;
 //  - `run: echo tools/infra/scan-paths.mjs` counted as the path scan, and `set +o pipefail` after `shell: bash`: both need deliberate disabling;
 //  - a required-step fallback that needs deliberate crafting (`||` split over a line continuation, `exit 0` hidden in an alias or a sourced script,
-//    `if ! ./gradlew ...; then` around the command, Gradle --dry-run or -m, a required command replaced by `true # ...` or kept only inside an echo:
+//    `if ! ./gradlew ...; then` or `./gradlew ... && echo built` (bash -e does not exit inside an && list) around the command, Gradle --dry-run or -m, a required command replaced by `true # ...` or kept only inside an echo:
 //    this applies to all six required steps);
 //  - the compile-errors switch under a lowercase env key, a build.gradle guard hidden in a /* */ comment or a dead block, and how compileErrorsExpected is defined
 //    (the check reads the guard's text only; whether Gradle refuses is proven at T18);
@@ -37,6 +37,8 @@
 //     whose task names are exactly the four compile tasks (compileApiJava, compileJava, compileDataJava, compileTestJava), never :forge:build; the marker alone throws. This
 //     narrows T1 ruling R13-n: the scoped compile (ci-scope.mjs compile, which sets both envs only in its own Gradle child) needs the errors tolerated so that every compile
 //     task runs while the unported files still fail. ACCEPTED BY DESIGN (Info, R23): a person who edits the guard text and the task list together can weaken it.
+//  4. a step whose role words (:forge:build, runGameTestServer, a lint or check script) appear only in its name:, env: or with:, not in its run: lines, is no longer a required step, so its
+//     own if:/continue-on-error/shell lines go unjudged (round-2 High: the old reading let a step NAMED "Retry :forge:build" take a role it did not have). It runs nothing required.
 import fs from 'node:fs';
 import path from 'node:path';
 import { read, repoRoot, reportControl } from './lib.mjs';
@@ -163,7 +165,8 @@ function switchedOff(lines, allowed) {
 // (strict build, GameTests, a Node check, the scoped compile) is read from these lines alone, so a name such as "Silent-override lint (before :forge:build)" cannot give it another role.
 function runLines(step) {
   const lines = step.code.split('\n');
-  const at = lines.findIndex((l) => /^\s*(?:-\s+)?run:/.test(l));
+  // the run: key only at the step's own key indent: an env: or with: entry named run: (deeper) is never read as the command
+  const at = lines.findIndex((l) => (indentOf(l) === step.ind + 2 && /^\s*run:/.test(l)) || (indentOf(l) === step.ind && /^\s*-\s+run:/.test(l)));
   if (at < 0) return [];
   const keyInd = indentOf(lines[at]) + (/^\s*-\s+run:/.test(lines[at]) ? 2 : 0);
   const out = [lines[at]];
@@ -408,6 +411,8 @@ if (process.argv.includes('--control')) {
     add('exit0', endOfLine(needle, '; exit 0', bare), 'ends in exit 0');
     add('exit0', endOfLine(needle, ' && exit 0', bare), 'ends in exit 0');
   }
+  // an env: entry named run: above the real run: must not be read as the command (round 3, Low 1)
+  add('or-fallback', sub(BUILDRUN, '        env:\n          run: ./gradlew :forge:build --no-daemon\n        run: ./gradlew :forge:build --no-daemon || true\n'), 'has a || fallback');
   for (const [needle] of SHELLED) {
     for (const tail of [' || true', ' || echo skipped', ' || :']) add('or-fallback', endOfLine(needle, tail), 'has a || fallback');
     add('exit0', endOfLine(needle, '; exit 0'), 'ends in exit 0');

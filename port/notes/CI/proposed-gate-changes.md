@@ -58,7 +58,7 @@ the check has 33 marked conditions, each caught by the mutation sweep, and the c
 ````
 
 ````text
-the check has 49 marked conditions, each caught by the mutation sweep, and the control plants 189 workflow faults
+the check has 49 marked conditions, each caught by the mutation sweep, and the control plants 190 workflow faults
 ````
 
 ### 7. T1 G15 check-ci text (`ports/bibliocraft/plan/tools/make-ledgers.mjs`)

@@ -37,7 +37,7 @@ export function isMerged(root, t) {
   if (fs.existsSync(path.join(root, reviewPath(t)))) return true;
   // a shallow clone cannot see a review.md that was added and later moved: refuse it (the workflow checks out with fetch-depth: 0); a git failure is an error, never "not merged"
   if (git(['rev-parse', '--is-shallow-repository'], { cwd: root }).trim() === 'true') throw new Error('shallow clone: the history that proves a task merged is missing (check out with fetch-depth: 0)'); // cond:shallow
-  return git(['log', '-1', '--diff-filter=A', '--format=%H', 'HEAD', '--', reviewPath(t)], { cwd: root }).trim() !== ''; // cond:history
+  return git(['log', '-1', '--full-history', '--diff-filter=A', '--format=%H', 'HEAD', '--', reviewPath(t)], { cwd: root }).trim() !== ''; // cond:history
 }
 
 // the ledger of a task: exactly one port/tasks/T<n>-*/GATES.md with an OWNS: line; throws otherwise (fail closed)
@@ -235,8 +235,20 @@ function control() {
     git(['clone', '-q', '--depth', '1', pathToFileURL(hist).href, shallow], { cwd: base });
     const sh = run(shallow, ['status']);
     cases.push(['in a shallow clone (depth 1) of a repository where a review.md was added and later moved, status fails (exit 1) instead of reading the task as unmerged, and the full clone counts it', sh.status === 1 && sh.text.includes('shallow clone') && run(hist, ['status']).text.includes('1 of 10 porting tasks merged (T8)')]);
+    // a merge whose resolution drops the note: git's default history simplification follows only the parent that never had it
+    const mg = mk('mergedrop', { merged: [] });
+    git(['branch', 'side'], { cwd: mg });
+    fs.mkdirSync(path.join(mg, 'port', 'notes', 'T8'), { recursive: true });
+    fs.writeFileSync(path.join(mg, reviewPath('T8')), 'x\n');
+    commit(mg, 'add the note');
+    git(['checkout', '-q', 'side'], { cwd: mg });
+    commit(mg, 'side work');
+    git(['checkout', '-q', 'main'], { cwd: mg });
+    git(['-c', 'user.name=ci-scope', '-c', 'user.email=ci-scope@example.invalid', 'merge', '-q', '--no-commit', '--no-ff', 'side'], { cwd: mg });
+    fs.rmSync(path.join(mg, reviewPath('T8')));
+    commit(mg, 'merge, dropping the note');
     // merged signal
-    cases.push(['a task whose review.md was added once and later deleted still counts as merged; one never added does not', isMerged(hist, 'T8') && !isMerged(hist, 'T9')]);
+    cases.push(['a task whose review.md was added once and later deleted (by a plain commit, or by a merge resolution that matches the parent without the note) still counts as merged; one never added does not', isMerged(hist, 'T8') && !isMerged(hist, 'T9') && isMerged(mg, 'T8')]);
     // strict
     const fullRoot = mk('full', { merged: FULL_AFTER, tasks: FULL_AFTER });
     const out = path.join(base, 'github-output');

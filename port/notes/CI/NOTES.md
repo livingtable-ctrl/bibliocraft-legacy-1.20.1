@@ -1,7 +1,7 @@
 # CI scope: what was built and what was measured (brief BIBLIOCRAFT-CI-SCOPE, owner decision 2026-12-13 "Scan ported files only")
 
 ## Design
-- `tools/infra/ci-scope.mjs` (new): `status`, `lint <silent-override|residue>`, `compile`, `--control` (18 cases, 9 marked conditions, sweep 9/9).
+- `tools/infra/ci-scope.mjs` (new): `status`, `lint <silent-override|residue>`, `compile`, `--control` (19 cases, 10 marked conditions, sweep 10/10).
 - Judged list: T8-T17 (their OWNS globs split forge/src exactly: 236 Java files, none unowned, none doubly owned). NOT judged by design: T7 (OWNS `forge/src/**`, a whole-tree sweep: merging it would judge everything) and T22 (OWNS `forge/src/main/java/**`, covered by the owners; its tests sit under T17).
 - Merged = `port/notes/T<n>/review.md` exists, or HEAD's history ever added it (a later delete or move does not un-merge; planted case). Ruling R5-20 (option A): CI is strict (strict `./gradlew :forge:build` and the GameTests required, no code change) once T8-T18 have all merged, so the strict build is proven on T18's own branch.
 - Workflow: step `id: scope` (`ci-scope.mjs status`, writes `full=true|false` to `$GITHUB_OUTPUT`); lints through `ci-scope.mjs lint`; `Scoped compile` runs when `full != 'true'`; Build, GameTests run when `full == 'true'`; the result check runs `always() && full == 'true'`. The scoped compile itself refuses (exit 1) when every task has merged, so a missing or misread output turns red, never a silent skip of the strict build.
@@ -26,6 +26,13 @@
 - Medium: a shallow clone silently un-merged a task whose review.md had moved: `isMerged` throws on a shallow repository (`cond:shallow`, planted with a depth-1 clone) and check-ci requires `fetch-depth: 0` on the checkout (`cond:fetch-depth`).
 - Low: `outputs.upToDateWhen { false }` is pinned inside the `if (compileErrorsExpected)` block; the shell tricks are planted again on the bare lint scripts. Info: the env of the ci-scope steps is on the accepted-by-design list.
 - The plants that put a second `run:` key into the Build step (invalid YAML) were rewritten as one run block.
+
+## Review round 3 (Opus, cffd05a9): LOW-ONLY, no Critical, High or Medium; 4 Low, 2 Info, all Lows fixed in the polish commit
+- Low 1: runLines took the first `run:` at any indent, so an env: or with: entry named `run` became the step command (a Build with `|| true` below it passed). Now only the run: key at the step own indent is read; planted under cond:or-fallback (no new marker, sweep stays 49).
+- Low 2: the check-ci header list of what now passes missed the round-2 widening (a step with role words only in name/env/with is no longer a required step): added as item 4.
+- Low 3: the merged signal missed a note dropped by a merge resolution (git default history simplification follows only the parent without the note): `--full-history`, planted as a merge-drop case inside the existing history case (still 19 cases).
+- Low 4: this file said 18 cases / 9 conditions: now 19 / 10.
+- Info: bare lints with arguments, scan-paths without --history, multi-line pwsh Build, sparse-checkout, timeout-minutes 0 (all as accepted by the 28d0c620 checker); `./gradlew ... && echo built` added to the check-ci header list.
 
 ## Accepted by design (Info, R23)
 - A wrongly committed review.md turns CI judged/strict early (fails closed).
