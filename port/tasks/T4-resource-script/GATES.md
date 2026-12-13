@@ -12,12 +12,12 @@ Scope: A Node script that renames singular datapack folders to 1.20.1's plural o
 - [x] G1: its dry run over the upstream generated data (git 52b2346) finds the folder moves, `neoforge:` key files and condition files in the numbers port/API-DELTA.md measured: the moves per folder (recipes, advancements, lootTables, tagsItem, tagsBlock; tagsEnchantment must not move) and in total (singularFolderFiles), and neoforgeKeyFiles, neoforgeConditions, neoforgeIntersection and copyComponents; it compares counts and prints the file lists
   CHECK: node tools/port-helper/resources/resources.mjs --dry-run --upstream 52b2346 --compare port/API-DELTA.md
   EXPECT: DRY RUN MATCHES API-DELTA
-  EVIDENCE: automatic-evidence=v1; definition-sha256=320e567c2baef2f170384e74ecb81688a7dd60a8e6d8af88b0858e9ec893b9ff; exit=0; EXPECT=matched; output-sha256=0009e7adff0d47b99481727fbcc54737969a216e86e3ed6880b9f27d3b1d57b3; output-bytes=3403; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
+  EVIDENCE: automatic-evidence=v1; definition-sha256=320e567c2baef2f170384e74ecb81688a7dd60a8e6d8af88b0858e9ec893b9ff; exit=0; EXPECT=matched; output-sha256=7e90bbaa6c75235b2ae926b79a2000e5b26d869932e754cfc0fc81a1ab289d5d; output-bytes=3415; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
 - [x] G2: planted faults: `--check --tag-map <fixture map>` fails on a temp tree holding one singular folder, one `neoforge:` key, one `minecraft:copy_components`, one `#c:` tag that the map sends to `forge:`, and one `c:` tag that is in neither the map nor its port-shipped list (a leftover `c:` tag definition file under `data/c/tags/` of a mapped tag is also refused; the control checks it as a precondition and prints CONTROL FAILED if it passes); it passes on the converted tree, where a `c:` tag on the port-shipped list (Q10) and `tags/enchantment` stay
   CHECK: node tools/port-helper/resources/resources.mjs --control
   EXPECT: CONTROL OK 5/5
-  EVIDENCE: automatic-evidence=v1; definition-sha256=b2e0b0b8a2466afcdf7ead3391deded571c5325d0a8de2e56293e255807a8ed7; exit=0; EXPECT=matched; output-sha256=557ac6b06b0eab45f30629d1b70a412cf524b9128d49008b20e91e2fca1a1ca6; output-bytes=1536; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
+  EVIDENCE: automatic-evidence=v1; definition-sha256=b2e0b0b8a2466afcdf7ead3391deded571c5325d0a8de2e56293e255807a8ed7; exit=0; EXPECT=matched; output-sha256=74cbafe8a4d0504e1663637b7c35e7899b8485d8ce6f8be9348af4254b7af1d1; output-bytes=1640; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
 - [ ] G3: port/timelog/T4.md logs every work session of this task by rule id, minutes, sites and who did the edit
   CHECK: node tools/port-helper/timelog/timelog.mjs check --task T4

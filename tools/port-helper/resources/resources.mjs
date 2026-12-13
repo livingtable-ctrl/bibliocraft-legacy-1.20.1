@@ -5,8 +5,8 @@
 //   - singular datapack folders -> 1.20.1's plural ones: recipe, loot_table, advancement, tags/item, tags/block
 //     (tags/enchantment stays singular: 1.20.1 has plural tag folders only for items, blocks, fluids, entity types and game events)
 //   - `neoforge:` ids -> `forge:` for the ids Forge 47 has under that name (mod_loaded, intersection); the `neoforge:conditions` KEY becomes `conditions`
-//     (Forge 47 reads only `conditions` in recipes and advancements; `forge:conditions` is read for datapack registries only); any other `neoforge:`
-//     id is left in place and listed for hand work. META-INF/neoforge.mods.toml -> META-INF/mods.toml (path only; the file's contents are T1's)
+//     only under recipe(s)/ and advancement(s)/ (Forge 47 reads `conditions` only there; `forge:conditions` is read for datapack registries only);
+//     elsewhere it stays, is listed for hand work and --check flags it (NEOFORGE-KEY); any other `neoforge:` id is left in place and listed the same way. META-INF/neoforge.mods.toml -> META-INF/mods.toml (path only; the file's contents are T1's)
 //   - `minecraft:copy_components` has no mechanical 1.20.1 form: it is listed for hand work (the port uses seamkit:copy_components) and never rewritten
 //   - a `c:` tag reference (`c:x`, `#c:x`) is left alone by the rewrite; --check judges it against a tag map
 //
@@ -327,12 +327,14 @@ function control() {
     const badMap2 = path.join(root, 'bad-map2.json');
     fs.writeFileSync(badMap2, JSON.stringify({ portShipped: { 'c:feathers': true } }));
     const bm2 = spawnSync(process.execPath, [self, '--check', clean, '--tag-map', badMap2], { encoding: 'utf8' });
+    const hw = (p) => plan({ files: [p], read: () => '{"neoforge:conditions":[]}' }).handWork.length;
     const loot = path.join(root, 'loot');
     w(loot, 'data/bibliocraft/loot_table/l.json', '{"neoforge:conditions":[]}');
     apply(loot);
     const lootAfter = fs.readFileSync(path.join(loot, 'data/bibliocraft/loot_tables/l.json'), 'utf8');
     const lootRun = cli(loot);
     const extra = [
+      ['the conditions key is hand work outside recipes and advancements and not inside them', hw('data/bibliocraft/loot_table/l.json') === 1 && hw('data/bibliocraft/recipe/r.json') === 0],
       ['the conditions key outside recipes and advancements is left alone and flagged', lootAfter.includes('"neoforge:conditions"') && lootRun.status === 1 && /VIOLATION NEOFORGE-KEY/.test(lootRun.stdout)],
       ['a c: tag mapped to a vanilla tag (object target form) fails as C-TAG-MAPPED', van.status === 1 && /VIOLATION C-TAG-MAPPED/.test(van.stdout)],
       ['a leftover definition file of a mapped c: tag fails as C-TAG-MAPPED', dt.status === 1 && /VIOLATION C-TAG-MAPPED data\/c\/tags\/items\/ingots\/iron\.json/.test(dt.stdout)],
@@ -414,7 +416,7 @@ function main(argv) {
     for (const [k, n] of [...byFolder].sort()) console.log(`  folder ${k}: ${n} file(s) move`);
     console.log(`  folder moves: ${p.moves.length} file(s)`);
     console.log(`  neoforge: key files: ${p.keyFiles.length}`);
-    console.log(`  files with a neoforge: id that has no Forge name (hand work): ${p.handWork.length}`);
+    console.log(`  files with a neoforge: key or id that has no Forge form here (hand work): ${p.handWork.length}`);
     console.log(`  minecraft:copy_components files (hand work): ${p.copyFiles.length}`);
     if (list) for (const [a, b] of p.moves) console.log(`MOVE ${a} -> ${b}`);
     for (const f of p.keyFiles) console.log(`KEYS ${f}`);
