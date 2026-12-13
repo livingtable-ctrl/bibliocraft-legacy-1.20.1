@@ -7,6 +7,13 @@
 //   node tools/port-helper/rewrite/rewrite.mjs --gen-table <seamkit-common jar> [--write]
 //   node tools/port-helper/rewrite/rewrite.mjs --control | --selftest                               (G3)
 //
+// --selftest cases (each plants a fault that must be caught): the control catches a dry run that writes, a rewrite of Deque#getFirst, a rewrite
+// of a non-K import, a skipped BlockPos.STREAM_CODEC; the real script passes the control; a second --apply changes nothing; constants in strings and
+// comments are left alone; a fully qualified K1 name, a nested-type wildcard and a static ResourceLocation wildcard are reported; a leading BOM
+// survives --apply; a line-broken constant and a nested K1 import are rewritten; a whitespace-split import, a method reference and fully qualified
+// forms are reported; a non-UTF-8 file is left alone; --check-table fails on a missing class and on a missing K1 class; the golden test fails on a
+// wrong K3 line, a missing import, an extra import, a copy relabelled a support stub, and a wrong K4 line.
+//
 // Out of scope on purpose (other rules, other tasks): K2 `stack.get(T)` -> `Components.get(stack, T)`, K7 payload registration, K8 implicit
 // components. The golden test therefore leaves the `Components`, `SeamImplicitComponents` and `Payloads` import lines out of its comparison.
 // Output never holds an absolute path: files print relative to the path given. Exit codes: 0 ok, 1 a check failed or (with --check) a change is pending, 2 usage.
