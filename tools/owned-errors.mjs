@@ -60,6 +60,8 @@ export function sourceSetProblems(log) {
     if (!new RegExp(`^> Task ${t}(?: FAILED| UP-TO-DATE)?\\s*$`, 'm').test(log)) problems.push(`${t} did not run in the log (absent, skipped, from cache or no source): its errors would read as none`); // cond:ss-ran
     if (chunks.some((c) => c.startsWith(`> Task ${t} FAILED`) && !/^(\d{1,3}(?:,\d{3})+|\d+) errors?\s*$/m.test(c))) problems.push(`${t} FAILED but wrote no javac error summary (a dependency, toolchain or compiler failure before any source was compiled)`); // cond:ss-failed
   }
+  // run-gradle --allow-fail exits 0 for any Gradle exit, and output is not always grouped under its own task header (the test set's errors can land in the data task's chunk), so a failed build is read from the log itself
+  if (/^BUILD FAILED/m.test(log) || /^FAILURE: Build failed/m.test(log)) problems.push('the log says BUILD FAILED: a failure outside the tolerated javac errors (a dependency, toolchain or configuration problem) can hide a compile task\'s errors'); // cond:ss-build-failed
   return problems;
 }
 
@@ -153,7 +155,9 @@ if (argv.includes('--control')) {
     const absent = FOUR.map((t) => all(four((l) => (l.endsWith(t) ? '' : l))));
     const notRun = ['NO-SOURCE', 'SKIPPED', 'FROM-CACHE'].map((w) => all(four((l) => (l.endsWith('compileDataJava') ? `${l} ${w}` : l))));
     const failedNoSummary = all(['> Task :forge:compileApiJava', '> Task :forge:compileJava FAILED', mine('main', 1), '1 error', '> Task :forge:compileDataJava', '> Task :forge:compileTestJava FAILED', "Execution failed for task ':forge:compileTestJava'.", "> Could not resolve all files for configuration ':forge:testCompileClasspath'."].join('\n'));
+    const failedBuild = all(four((l) => l, [mine('main', 1)], ['BUILD FAILED in 3s']));
     results.push(
+      ['with --all-source-sets, a log in which all four tasks ran and wrote summaries but which says BUILD FAILED is refused as UNKNOWN (exit 3), while the same log ending BUILD SUCCESSFUL reports the owned error (exit 1)', failedBuild.status === 3 && failedBuild.text.includes('BUILD FAILED') && all(four((l) => l, [mine('main', 1)], ['BUILD SUCCESSFUL in 3s'])).status === 1],
       ['with --all-source-sets, an owned error in the data set is reported among the errors of all four tasks (exit 1, 1 owned, 1 foreign; compileDataJava UP-TO-DATE counts as run), and a clean four-task log passes (exit 0, OWNED ERRORS 0)', dataErr.status === 1 && dataErr.text.includes('OWNED ERRORS 1 (foreign errors ignored: 1)') && dataErr.text.includes('forge/src/data/java/com/example/mine/Own1.java') && cleanAll.status === 0 && cleanAll.text.includes('OWNED ERRORS 0')],
       ['with --all-source-sets, a log in which any one of the four compile tasks is absent is refused as UNKNOWN (exit 3, never OWNED ERRORS 0)', absent.every((r) => r.status === 3 && r.text.includes('UNKNOWN') && !r.text.includes('OWNED ERRORS 0'))],
       ['with --all-source-sets, a compileDataJava that is NO-SOURCE, SKIPPED or FROM-CACHE is refused as UNKNOWN (exit 3), and a log that only ran compileJava is refused too', notRun.every((r) => r.status === 3 && r.text.includes('compileDataJava') && !r.text.includes('OWNED ERRORS 0')) && all(log).status === 3],
