@@ -202,11 +202,17 @@ export function build({ downloads, forgeJar, mc1201Jar }) {
   const g = findGradleJars({ forge: forgeJar, mc: mc1201Jar });
   if (!g.forge || !g.mc) throw new Error('the Forge 47.4.x universal jar or the Minecraft 1.20.1 jar was not found in the Gradle cache (use --forge-jar / --mc1201-jar)');
   const t = tags1201(tagMap, g, t121);
-  { // which minecraft: ids exist on 1.20.1: the registry names the game translates, item.minecraft.<id> and block.minecraft.<id> (client jar lang file)
+  { // which minecraft: ids exist on 1.20.1
+    // blocks: the blockstate files (exact). items: the game's item names (lang keys item.minecraft.<id>) plus the smithing templates, which have no own key
+    // (item models), minus lang keys that are text only (generic template name, old 1.19 pottery shard names, items with a different id).
     const mc = openZip(g.mc);
     const lang = JSON.parse(mc.read('assets/minecraft/lang/en_us.json').toString('utf8'));
-    const names = (prefix) => Object.keys(lang).filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes('.')).map((k) => `minecraft:${k.slice(prefix.length)}`).sort();
-    put('ids-1.20.1.json', { header: { source: 'Minecraft 1.20.1 client jar: assets/minecraft/lang/en_us.json keys item.minecraft.* and block.minecraft.*', jars: [t.header[1]] }, items: names('item.minecraft.'), blocks: names('block.minecraft.') });
+    const fromLang = Object.keys(lang).filter((k) => k.startsWith('item.minecraft.') && !k.slice(15).includes('.')).map((k) => k.slice(15));
+    const models = mc.names().filter((n) => /^assets\/minecraft\/models\/item\/[^/]+_smithing_template\.json$/.test(n)).map((n) => n.slice('assets/minecraft/models/item/'.length, -5));
+    const NOT_IDS = new Set(['smithing_template', 'sign', 'lodestone_compass', 'ominous_banner', 'set_spawn']);
+    const items = [...new Set([...fromLang, ...models])].filter((n) => !NOT_IDS.has(n) && !/_pottery_shard$/.test(n) && !n.startsWith('pottery_shard_')).sort().map((n) => `minecraft:${n}`);
+    const blocks = mc.names().filter((n) => /^assets\/minecraft\/blockstates\/[^/]+\.json$/.test(n)).map((n) => `minecraft:${n.slice('assets/minecraft/blockstates/'.length, -5)}`).sort();
+    put('ids-1.20.1.json', { header: { source: 'Minecraft 1.20.1 client jar: blockstate files, lang keys item.minecraft.*, smithing template item models', jars: [t.header[1]] }, items, blocks });
   }
   put('tags-1.20.1.json', { header: { source: 'Forge 47.4.x universal jar data/forge/tags and Minecraft 1.20.1 data/minecraft/tags, resolved through nested tags', jars: t.header }, tags: t.sets });
   return files;

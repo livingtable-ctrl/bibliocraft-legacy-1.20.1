@@ -476,6 +476,7 @@ export function encodingCases() {
   const exist = existing1201();
   return [
     ['a result component with no Seam Kit encoding stops the tool', throws({ 'minecraft:lore': [] }) && throws({ 'minecraft:custom_color': { rgb: 1 } }) && throws({ 'minecraft:dyed_color': { rgb: 1 }, 'minecraft:unbreakable': {} })],
+    ['real 1.20.1 ids are known and text-only keys are not: smithing templates, wall banners yes; the generic template key, crafter no', ['minecraft:netherite_upgrade_smithing_template', 'minecraft:coast_armor_trim_smithing_template', 'minecraft:white_wall_banner', 'minecraft:music_disc_5', 'minecraft:dropper'].every((x) => exist.has(x)) && ['minecraft:smithing_template', 'minecraft:sign', 'minecraft:crafter', 'minecraft:ominous_bottle', 'minecraft:crossbow_arrow'].every((x) => !exist.has(x))],
     ['a dyed_color with show_in_tooltip false stops the tool', throws({ 'minecraft:dyed_color': { rgb: 1, show_in_tooltip: false } })],
     ['a required {"id"} tag entry for an id missing on 1.20.1 is refused', missingRefs('data/x/tags/items/t.json', { values: [{ id: 'minecraft:ominous_bottle' }] }, exist).length === 1 && missingRefs('data/x/tags/items/t.json', { values: [{ id: 'minecraft:ominous_bottle', required: false }] }, exist).length === 0],
   ];

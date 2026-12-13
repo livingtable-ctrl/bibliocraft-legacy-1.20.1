@@ -41,14 +41,14 @@ Add as T6 G8 (G7 is the review gate):
 
 ## T16 G4 addition (R5-13 to R5-15), to be added to the "After" text above after the datagen defaults clause
 Before the closing "a `components` key left in the output is refused", add: `, any `minecraft:` item or block id that does not exist on 1.20.1 is refused unless it is on the declared substitution list (tools/port-helper/compare/substitutions.json: R5-14 the `minecraft:ominous_bottle` entry of potion_shelf_potions is written `{"id":"minecraft:ominous_bottle","required":false}`; R5-15 key C `minecraft:crafter` becomes `minecraft:dropper` in the 11 fancy_crafter recipes)`.
-Existence is read from the Minecraft 1.20.1 client jar (fixture tools/gametest/fixtures/ids-1.20.1.json: 415 item and 989 block lang names). Measured switch-off check (each rule disabled on a temp copy, `generated.mjs --control` fails): tag predicate, conditions rename, sends_telemetry_event, show_notification, neoforge: type ids, count-1 omission, leftover components, nbt encoding, copy_components, both substitutions, the optional flag, the port-side missing-id refusal.
+Existence is read from the Minecraft 1.20.1 client jar (fixture tools/gametest/fixtures/ids-1.20.1.json: 405 item names (lang keys plus smithing templates) and 1005 blockstate names). Measured switch-off check (each rule disabled on a temp copy, `generated.mjs --control` fails): tag predicate, conditions rename, sends_telemetry_event, show_notification, neoforge: type ids, count-1 omission, leftover components, nbt encoding, copy_components, both substitutions, the optional flag, the port-side missing-id refusal.
 
 ---
 # FINAL wording after the redesign (ruling R5-18); this section supersedes the T16 G4 and G8 wording above
 ## T6 extra-controls gate (new, G8 by position until the coordinator renumbers)
 - Text: the extra controls catch, on temp copies, each declared-rewrite fault and normaliser fault (a changed blockstate variant, an unmapped `c:` tag, a tag entry differing in an item that exists on 1.20.1, a dropped 1.21-only item that is not listed, a recipe result left as `id`, an advancement item predicate left as a string, an advancement `#tag` written as an `items` list, `forge:conditions` on a recipe, a leftover result `components`, a wrong result count, a wrong `sends_telemetry_event`, a wrong `show_notification`, a `neoforge:` key left in a recipe, a required `minecraft:ominous_bottle` tag entry, `minecraft:crafter` left in a fancy_crafter recipe, another replacement than the dropper, an empty port-shipped tag, a component with no Seam Kit encoding, a dyed_color with show_in_tooltip false, a required {"id"} tag entry missing on 1.20.1, a full compare with a missing file and an extra file), the eleven hand-written golden pairs are accepted in every listed 1.20.1 form and refused in every listed wrong form, and a swapped codec field order, a payload registered in two directions and a coverage run over a failed log are each refused
 - CHECK: `node tools/port-helper/compare/selftest.mjs --extra`
-- EXPECT: `/CONTROL OK extra 39\/39/` (make-ledgers.mjs source: `'/CONTROL OK extra 39\\/39/'`)
+- EXPECT: `/CONTROL OK extra 40\/40/` (make-ledgers.mjs source: `'/CONTROL OK extra 40\\/40/'`)
 G2's `selftest --control` is unchanged (eleven).
 
 ## T16 G4 (replaces the earlier "After" text)
