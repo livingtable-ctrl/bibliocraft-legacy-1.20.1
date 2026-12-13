@@ -19,7 +19,7 @@ Scope: Tools that read the 1.21.1 original from git (52b2346) and the port tree,
   EXPECT: CONTROL OK 11/11
   EVIDENCE: pending
 
-- [ ] G3: tag-map.json maps every distinct `c:` tag in the upstream generated data and every `Tags.Items/Blocks/Fluids` constant in the upstream code (so `c:experience` too) to a 1.20.1 tag; the counts measured from git 52b2346 at check time must still be stage A's 36 tags and 21 constants; each entry is either mapped to a `forge:` or vanilla tag or put on the port-shipped `c:` list; every entry records whether its 1.20.1 item set (from the Forge 47.4.x and Minecraft 1.20.1 tag data) equals the 1.21.1 fixture, and each entry that does not names its advisor and coordinator ruling
+- [ ] G3: tag-map.json maps every distinct `c:` tag in the upstream generated data and every `Tags.Items/Blocks/Fluids` constant in the upstream code (so `c:experience` too) to a 1.20.1 tag; the counts measured from git 52b2346 at check time must still be stage A's 36 tags and 21 constants; each entry is either mapped to a `forge:` or vanilla tag or put on the port-shipped `c:` list; every entry records whether its 1.20.1 item set (from the Forge 47.4.x and Minecraft 1.20.1 tag data) equals the 1.21.1 fixture restricted to items that exist in 1.20.1 (existence read from the Minecraft 1.20.1 data), lists the 1.21-only items it dropped, and each entry that is not equal names its advisor and coordinator ruling
   CHECK: node tools/port-helper/compare/generated.mjs --check-map --expect-generated-tags 36 --expect-code-constants 21
   EXPECT: /TAG MAP COMPLETE (\d+)\/\1, \d+ exact, \d+ ruled/
   EVIDENCE: pending
