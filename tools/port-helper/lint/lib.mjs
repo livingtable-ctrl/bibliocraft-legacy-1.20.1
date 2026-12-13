@@ -5,7 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+// `--root <dir>` (used by the controls) replaces the repository root, so a control can build a small forge/src tree in a temp folder.
+const rootArg = process.argv.indexOf('--root');
+export const repoRoot = rootArg >= 0 ? path.resolve(process.argv[rootArg + 1]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const PKG = 'com/github/minecraftschurlimods/bibliocraft/';
 export const DEFAULT_SCAN = 'forge/src';
 
@@ -72,5 +74,18 @@ export function ownedFiles(gatesPath) {
   const toRe = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*') + (g.endsWith('/') ? '.*' : '') + '$');
   const res = globs.map(toRe);
   const all = walkJava(path.join(repoRoot, DEFAULT_SCAN));
-  return all.filter((f) => { const rel = path.relative(repoRoot, f).split(path.sep).join('/'); return res.some((r) => r.test(rel)); });
+  const owned = all.filter((f) => { const rel = path.relative(repoRoot, f).split(path.sep).join('/'); return res.some((r) => r.test(rel)); });
+  if (!owned.length) throw new Error(`the OWNS: line of ${path.basename(path.dirname(path.resolve(gatesPath)))} matches no Java file under ${DEFAULT_SCAN}: a moved package or a typo in a glob would otherwise pass unchecked`);
+  return owned;
+}
+
+// The path arguments of a command line: everything that is not a flag or a flag's value.
+export function pathArgs(argv) {
+  const out = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (['--root', '--owns-from', '--upstream', '--compare', '--plant'].includes(argv[i])) { i++; continue; }
+    if (argv[i].startsWith('--')) continue;
+    out.push(argv[i]);
+  }
+  return out;
 }

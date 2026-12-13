@@ -21,10 +21,16 @@ export const RULES = [
   { id: 'AD-O5', name: 'defineSynchedData', legal: [''], note: '1.20.1: no parameter' },
   { id: 'AD-O6', name: 'assemble', bad: ['Provider', 'RecipeInput', 'CraftingInput'], note: '1.20.1 takes a Container and a RegistryAccess' },
   { id: 'AD-O6', name: 'getResultItem', bad: ['Provider', 'RecipeInput', 'CraftingInput'], note: '1.20.1 takes a RegistryAccess' },
-  { id: 'AD-G3', name: 'renderBackground', legal: [T('GuiGraphics')], note: '1.20.1: renderBackground(GuiGraphics)', pending: true },
-  { id: 'AD-G4', name: 'mouseScrolled', legal: [T('double', 'double', 'double')], note: '1.20.1: three doubles', pending: true },
-  { id: 'AD-G8', name: 'getRenderBoundingBox', legal: [''], note: '1.20.1: BlockEntity#getRenderBoundingBox() without a parameter', pending: true },
+  { id: 'AD-G3', name: 'renderBackground', legal: [T('GuiGraphics')], note: '1.20.1: renderBackground(GuiGraphics)' },
+  { id: 'AD-G4', name: 'mouseScrolled', legal: [T('double', 'double', 'double')], note: '1.20.1: three doubles' },
+  { id: 'AD-G8', name: 'getRenderBoundingBox', legal: [''], note: '1.20.1: BlockEntity#getRenderBoundingBox() without a parameter' },
 ];
+// Accepted by design (the list a reviewer reads): a declaration the table would flag that is correct 1.20.1 code. A file is matched by the end of its path,
+// the method by name and exact parameter list, so the same name elsewhere, or with the 1.21 provider parameter, is still flagged.
+export const ACCEPTED = [
+  { id: 'AD-S2', file: 'content/printingtable/PrintingTableTank.java', name: 'loadAdditional', params: 'CompoundTag', why: 'upstream PrintingTableTank implements IFluidHandler (not a block entity) and PrintingTableBlockEntity calls its loadAdditional(CompoundTag) directly: a plain helper method, not an override' },
+];
+
 // Any method, whatever its name, with one of these parameter types (AD-T2).
 export const BAD_PARAM_ANY_NAME = [{ id: 'AD-T2', type: 'TooltipContext', note: 'TooltipContext does not exist in 1.20.1' }];
 

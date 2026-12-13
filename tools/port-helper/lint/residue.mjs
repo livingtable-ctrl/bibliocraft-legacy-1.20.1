@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PATTERNS } from './patterns.mjs';
-import { displayPath, lineOf, ownedFiles, reportControl, repoRoot, rmDir, targetFiles, tmpDir, upstreamFiles } from './lib.mjs';
+import { displayPath, lineOf, ownedFiles, pathArgs, reportControl, repoRoot, rmDir, targetFiles, tmpDir, upstreamFiles } from './lib.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const GENERATOR = 'port/tools/measure-delta.mjs';
@@ -100,23 +100,63 @@ function compare(sha, deltaPath) {
   return 0;
 }
 
-// One real upstream line per scanned pattern; rows with no upstream line that the (narrowed) regex matches get a hand-written line.
-const SYNTH = {
-  S4: '    var s = ItemStack.parse(provider, tag);', S5: '    var t = handler.serializeNBT(provider);', R6: '    void save(RecipeOutput out) {}', E2: '    LevelBasedValue v = null;', G1: '    buf.addVertex(1f, 2f, 3f);',
-  G5: '    var rl = ResourceLocation.fromNamespaceAndPath("a", "b");', G6: '    var m = ModelResourceLocation.inventory(rl);', L2: '    DeferredHolder<Block, Block> h = null;', L3: '    var c = level.getCapability(Capabilities.ItemHandler.BLOCK, pos);',
-  L6: '    IMenuTypeExtension.create(Menu::new);', L10: '    NeoForge.EVENT_BUS.register(this);', L11: '    SimpleFluidContent c = null;', T4: '    JukeboxSong s = null;', T5: '    stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);', T6: '    PotionContents pc = stack.get(DataComponents.POTION_CONTENTS);', J3: '    return switch (o) { case String s -> s; default -> ""; };' };
-function plantLine(id, up) {
-  const p = PATTERNS.find((x) => x.id === id);
-  for (const [, text] of up) for (const line of text.split('\n')) if (line.match(p.scanRe ?? p.re)) return line;
-  return SYNTH[id] ?? null;
-}
+// Planted 1.21 lines, ONE PER ALTERNATIVE of every scanned regex (a deleted alternative then fails the control), each must be flagged with its own row id.
+const SAMPLES = {
+  C3: ['import net.minecraft.core.component.DataComponents;'],
+  C4: ['Item.Properties p = new Item.Properties().component(X, 1);'],
+  C6: ['import net.minecraft.world.item.component.DyedItemColor;'],
+  C7: ['DataComponentMap m;', 'DataComponentPatch p;', 'var c = stack.getComponents();', 'stack.applyComponents(m);'],
+  N1: ['import net.minecraft.network.codec.StreamCodec;'],
+  N2: ['import net.minecraft.network.codec.ByteBufCodecs;'],
+  N3: ['import net.minecraft.network.protocol.common.custom.CustomPacketPayload;'],
+  N4: ['var a = ItemStack.STREAM_CODEC;', 'var a = BlockPos.STREAM_CODEC;', 'var a = GlobalPos.STREAM_CODEC;', 'var a = ComponentSerialization.STREAM_CODEC;', 'var a = ResourceLocation.STREAM_CODEC;', 'var a = UUIDUtil.STREAM_CODEC;', 'var a = Ingredient.CONTENTS_STREAM_CODEC;', 'var a = FluidStack.OPTIONAL_STREAM_CODEC;', 'var a = Style.Serializer.STREAM_CODEC;', 'var a = ResourceKey.STREAM_CODEC;'],
+  N6: ['import net.minecraft.network.RegistryFriendlyByteBuf;'],
+  S4: ['var s = ItemStack.parse(p, t);', 'var s = ItemStack.parseOptional(p, t);'],
+  S5: ['var t = h.serializeNBT(provider);', 'h.deserializeNBT(provider, tag);', 'h.deserializeNBT(level.registryAccess(), tag);'],
+  I2: ['ItemInteractionResult r = null;'],
+  R1: ['RecipeInput in;', 'CraftingInput in;'],
+  R2: ['RecipeHolder<Recipe<?>> h;', 'list.map(RecipeHolder::value);', 'import net.minecraft.world.item.crafting.RecipeHolder;'],
+  R5: ['var c = Ingredient.CODEC;', 'var c = Ingredient.CODEC_NONEMPTY;', 'var c = ItemStack.OPTIONAL_CODEC;', 'var c = ItemStack.STRICT_CODEC;', 'var c = ItemStack.SINGLE_ITEM_CODEC;'],
+  R6: ['void save(RecipeOutput out) {}', 'ShapedRecipePattern p;'],
+  E2: ['LevelBasedValue v = null;'],
+  G1: ['b.addVertex(1f, 2f, 3f);', 'b.setUv(0f, 0f);', 'b.setUv1(0, 0);', 'b.setUv2(0, 0);', 'b.setNormal(0f, 1f, 0f);'],
+  G2: ['g.blitSprite(rl, 0, 0, 1, 1);'],
+  G5: ['var r = ResourceLocation.fromNamespaceAndPath("a", "b");', 'var r = ResourceLocation.parse("a:b");', 'var r = ResourceLocation.withDefaultNamespace("b");'],
+  G6: ['var m = ModelResourceLocation.inventory(rl);', 'var m = ModelResourceLocation.standalone(rl);'],
+  G9: ['DeltaTracker d;', 'var t = mc.getGameTimeDeltaPartialTick(true);', 'var t = mc.getTimer();'],
+  G10: ['var c = dye.getTextureDiffuseColor();'],
+  L1: ['import net.neoforged.fml.ModLoadingContext;'],
+  L2: ['DeferredHolder<Block, Block> h;', 'DeferredBlock<Block> h;', 'DeferredItem<Item> h;', 'DeferredRegister.Blocks b;', 'DeferredRegister.Items i;', 'DeferredRegister.DataComponents d;', 'var r = DeferredRegister.createBlocks("x");', 'var r = DeferredRegister.createItems("x");', 'var r = DeferredRegister.createDataComponents("x");'],
+  L3: ['BlockCapability<X, Y> c;', 'ItemCapability<X, Y> c;', 'var h = s.getItemCapability(c);', 'var h = s.getFluidCapability(c);', 'var h = level.getCapability(Capabilities.ItemHandler.BLOCK, pos);', 'var h = Capabilities.FluidHandler.ITEM;', 'var h = Capabilities.EnergyStorage.BLOCK;'],
+  L4: ['ItemAbility a;', 'var a = ItemAbilities.AXE_STRIP;'],
+  L5: ['ModConfigSpec s;', 'IConfigScreenFactory f;', 'ConfigurationScreen c;'],
+  L6: ['IMenuTypeExtension.create(Menu::new);', 'player.openMenu(provider, buf -> buf.writeInt(1));', 'player.openMenu(new SimpleMenuProvider(a, b), (buf) -> {});'],
+  L7: ['import net.minecraft.testframework.Foo;'],
+  L8: ['var p = Properties.ofFullCopy(b);', 'var p = Properties.ofLegacyCopy(b);'],
+  L9: ['public MapCodec<X> codec() { return C; }', 'var c = simpleCodec(X::new);'],
+  L10: ['NeoForge.EVENT_BUS.register(this);'],
+  L11: ['SimpleFluidContent c = null;'],
+  L12: ['var t = Tags.Fluids.EXPERIENCE;', 'var t = Tags.Items.GLASS_BLOCKS;', 'var t = Tags.Items.GLASS_BLOCKS_COLORLESS;', 'var t = Tags.Items.LEATHERS;', 'var t = Tags.Items.MUSIC_DISCS;', 'var t = Tags.Items.PLAYER_WORKSTATIONS_CRAFTING_TABLES;', 'var t = Tags.Items.STRINGS;'],
+  T1: ['SynchedEntityData.Builder b;', 'var v = getPassengerAttachmentPoint(e, d, s);', 'var v = getPassengerRidingPosition(e);', 'var v = getVehicleAttachmentPoint(e);', 'var g = getDefaultGravity();', 'EntityAttachment a;'],
+  T2: ['void tip(Item.TooltipContext c) {}'],
+  T4: ['JukeboxSong s;', 'JukeboxPlayable p;'],
+  T5: ['var b = ItemStack.isSameItemSameComponents(a, c);', 'var b = stack.transmuteCopy(item, 1);', 'stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);', 'stack.hurtAndBreak(stack.getCount(), player, LivingEntity.getSlotForHand(hand));', 'stack.hurtAndBreak(1, getPlayer(x), EquipmentSlot.MAINHAND);'],
+  T6: ['PotionContents pc;'],
+  J2: ['var v = Math.clamp(a, 0, 1);'],
+  J3: ['return switch (o) { case String s -> s; default -> ""; };', 'return switch (o) { case null -> 0; default -> 1; };', 'switch (o) { case String s: break; }', 'if (o instanceof Point(var x, var y)) {}'],
+  D1: ['var v = r.getOrThrow();', 'var c = Codec.string(1, 2);', 'var c = Codec.sizeLimitedListOf(3);', 'var c = codec.listOf(3);'],
+};
 
+// Legal 1.20.1 / Forge 47 / Seam Kit near-misses of the narrowed rows: none of them may be flagged.
 const CLEAN = `package x;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
+import io.github.livingtablectrl.seamkit.codec.StreamCodec;
 import net.minecraft.util.Mth;
 import java.util.Comparator;
-class Clean {
+@EventBusSubscriber(modid = "x")
+class Clean implements RecipeHolder {
   void f(Comparator<String> c, ItemStack in, DyeColor d) {
     int a = Mth.clamp(1, 0, 2);
     var cap = stack.getCapability(ForgeCapabilities.ITEM_HANDLER);
@@ -124,24 +164,27 @@ class Clean {
     Comparator<String> r = c.reversed();
     var t = in.get(DataComponents.CUSTOM_NAME);
     registry.register(this::g, ModConfigSpecish.X);
-    var s2 = ItemStack.of(tag); var h = handler.serializeNBT(); handler.deserializeNBT(tag);
-    var rl = ResourceLocation.tryParse("a:b"); var m = new ModelResourceLocation(rl, "inventory");
-    stack.hurtAndBreak(1, player, p -> {}); DeferredRegister<Block> reg = DeferredRegister.create(ForgeRegistries.BLOCKS, "x");
-    FluidStack fs; IEventBus bus; bus.addListener(this::g); ColoredDeferredHolder<Block> own; @Mod.EventBusSubscriber class Sub {}
-    var c2 = level.getCapability(ForgeCapabilities.FLUID_HANDLER, pos); player.openMenu(provider); Particle p0; p0.setColor(1f, 1f, 1f); buf.vertex(1, 2, 3).uv(0, 0);
+    var s2 = ItemStack.of(tag); var h = handler.serializeNBT(); handler.deserializeNBT(tag); handler.deserializeNBT(level.getTag());
+    var rl = ResourceLocation.tryParse("a:b"); var m = new ModelResourceLocation(rl, "inventory"); var v = ModelResourceLocation.vanilla("a", "b");
+    stack.hurtAndBreak(1, player, p -> p.broadcastBreakEvent(EquipmentSlot.MAINHAND)); stack.hurtAndBreak(amount, e, p -> {});
+    DeferredRegister<Block> reg = DeferredRegister.create(ForgeRegistries.BLOCKS, "x"); ColoredDeferredHolder<Block> own;
+    FluidStack fs; IEventBus bus; bus.addListener(this::g); var ds = DataComponentType.STREAM_CODEC;
+    var c2 = level.getCapability(ForgeCapabilities.FLUID_HANDLER, pos); player.openMenu(provider); player.openMenu(new SimpleMenuProvider(a, b));
+    Particle p0; p0.setColor(1f, 1f, 1f); Minecraft.getInstance().setOverlay(o); buf.vertex(1, 2, 3).uv(0, 0);
     void save2(Consumer<FinishedRecipe> out, RecipeBuilder b) {} int e = EnchantmentHelper.getItemEnchantmentLevel(en, st); var j = JukeboxBlockEntity.class;
+    var tg = Tags.Items.INGOTS_IRON; var rd = Tags.Items.RODS_WOODEN; var own2 = BCTags.Items.STRINGS; var fl = Tags.Fluids.MILK;
     // AD-C4 note: a comment that cites the AD id only
   }
 }
 `;
 
+// The scanned set, pinned a second time so that dropping a row from the table in patterns.mjs fails the control (a change needs both places and a review).
+const PINNED = 'C3 C4 C6 C7 N1 N2 N3 N4 N6 S4 S5 I2 R1 R2 R5 R6 E2 G1 G2 G5 G6 G9 G10 L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12 T1 T2 T4 T5 T6 J2 J3 D1';
+
 function run(args) {
   try { return { status: 0, stdout: execFileSync(process.execPath, [SELF, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) }; }
   catch (e) { return { status: e.status, stdout: String(e.stdout ?? '') }; }
 }
-
-// The scanned set, pinned a second time so that dropping a row from the table in patterns.mjs fails the control (a change needs both places and a review).
-const PINNED = 'C4 C7 I2 R1 R5 R6 E2 G1 G2 G5 G6 G9 G10 L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 S4 S5 T1 T2 T4 T5 T6 J2 J3 D1';
 
 function control() {
   const cases = [];
@@ -149,31 +192,48 @@ function control() {
   try {
     const up = upstreamFiles('52b2346');
     cases.push(['the scanned pattern ids are exactly the pinned list', [...scanned.map((p) => p.id)].sort().join(' ') === PINNED.split(' ').sort().join(' ')]);
-    fs.mkdirSync(path.join(root, 'planted')); fs.mkdirSync(path.join(root, 'nested/deeper'), { recursive: true }); fs.mkdirSync(path.join(root, 'clean'));
+    cases.push(['every scanned id has planted samples', scanned.every((p) => (SAMPLES[p.id] ?? []).length > 0)]);
+    const dir = path.join(root, 'planted');
+    fs.mkdirSync(dir); fs.mkdirSync(path.join(root, 'nested/deeper'), { recursive: true }); fs.mkdirSync(path.join(root, 'clean'));
+    const planted = [];
     for (const p of scanned) {
-      const line = plantLine(p.id, up);
-      if (!line) { cases.push([`AD-${p.id}: a line to plant exists`, false]); continue; }
-      const f = path.join(root, 'planted', `Plant_${p.id}.java`);
-      fs.writeFileSync(f, `class Plant {\n  void g() {\n${line}\n  }\n}\n`);
-      const r = run([f]);
-      cases.push([`AD-${p.id} planted is flagged (exit 1, id named)`, r.status === 1 && r.stdout.includes(`: AD-${p.id} `)]);
+      (SAMPLES[p.id] ?? []).forEach((line, k) => planted.push([`AD-${p.id} alternative ${k + 1}`, p.id, `S_${p.id}_${k}`, line]));
+      const real = (() => { for (const [, text] of up) for (const l of text.split('\n')) if (l.match(p.scanRe ?? p.re)) return l; return null; })();
+      if (real) planted.push([`AD-${p.id} real upstream line`, p.id, `U_${p.id}`, real]);
     }
+    for (const [, , name, line] of planted) fs.writeFileSync(path.join(dir, `${name}.java`), `class Plant {\n  void g() {\n${line}\n  }\n}\n`);
+    const out = run([dir]);
+    for (const [label, id, name] of planted) cases.push([`${label} is flagged`, out.stdout.split('\n').some((l) => l.includes(`${name}.java:`) && l.includes(`: AD-${id} `))]);
+    cases.push(['the run over the planted files exits 1', out.status === 1]);
     const cf = path.join(root, 'clean', 'Clean.java');
     fs.writeFileSync(cf, CLEAN);
     const rc = run([cf]);
-    cases.push(['a clean 1.20.1 file with near-miss legal forms passes (exit 0, RESIDUE OK)', rc.status === 0 && rc.stdout.includes('RESIDUE OK')]);
+    cases.push(['a clean 1.20.1 file with the near-miss legal forms passes (exit 0, RESIDUE OK)', rc.status === 0 && rc.stdout.includes('RESIDUE OK')]);
     fs.writeFileSync(path.join(root, 'nested/deeper/Deep.java'), 'class Deep { net.neoforged.fml.ModLoadingContext c; }\n');
-    const rn = run([path.join(root, 'nested')]);
-    cases.push(['a hit in a nested directory is found when the parent directory is given', rn.status === 1 && rn.stdout.includes('AD-L1')]);
+    cases.push(['a hit in a nested directory is found when the parent directory is given', run([path.join(root, 'nested')]).stdout.includes('AD-L1')]);
     fs.writeFileSync(path.join(root, 'nested/Comment.java'), 'class C { /* uses ItemAbility here */ }\n');
-    const rk = run([path.join(root, 'nested/Comment.java')]);
-    cases.push(['a 1.21 name inside a comment is flagged (raw text, like the measurement)', rk.status === 1 && rk.stdout.includes('AD-L4')]);
+    cases.push(['a 1.21 name inside a comment is flagged (raw text, like the measurement)', run([path.join(root, 'nested/Comment.java')]).stdout.includes('AD-L4')]);
     cases.push(['a missing path is an error (exit 2), not a pass', run([path.join(root, 'does-not-exist')]).status === 2]);
+    // --owns-from over a small tree under --root
+    const tree = path.join(root, 'tree');
+    fs.mkdirSync(path.join(tree, 'forge/src/main/java/x/own'), { recursive: true }); fs.mkdirSync(path.join(tree, 'forge/src/main/java/x/other'), { recursive: true });
+    fs.writeFileSync(path.join(tree, 'forge/src/main/java/x/own/A.java'), 'class A { net.neoforged.fml.X x; }\n');
+    fs.writeFileSync(path.join(tree, 'forge/src/main/java/x/other/B.java'), 'class B { }\n');
+    const led = (own) => { const f = path.join(root, `L${Math.random().toString(36).slice(2)}.md`); fs.writeFileSync(f, `# Gates\n\nOWNS: ${own}, port/notes/**\n`); return f; };
+    const ro = run(['--root', tree, '--owns-from', led('forge/src/main/java/x/own/**')]);
+    cases.push(['--owns-from scans exactly the owned files (the hit in own/ is found, exit 1)', ro.status === 1 && ro.stdout.includes('own/A.java') && !ro.stdout.includes('other/B.java')]);
+    const rb = run(['--root', tree, '--owns-from', led('forge/src/main/java/x/other/**')]);
+    cases.push(['--owns-from over a clean owned folder passes (exit 0)', rb.status === 0 && rb.stdout.includes('RESIDUE OK 1 files')]);
+    cases.push(['--owns-from whose globs match no Java file is an error (exit 2)', run(['--root', tree, '--owns-from', led('forge/src/main/java/nowhere/**')]).status === 2]);
+    const rp = run(['--plant', path.join(tree, 'forge/src/main/java/x/other/B.java')]);
+    cases.push(['--plant prints PLANTED CAUGHT for a clean file', rp.status === 0 && rp.stdout.includes('PLANTED CAUGHT')]);
   } catch (e) { cases.push([`control setup: ${String(e.message).split('\n')[0]}`, false]); }
   finally { rmDir(root); }
   return reportControl('patterns', cases);
 }
 
+const argv = process.argv.slice(2);
+const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
 // --plant <file>: a temp copy of the file with one 1.21-only line (a net.neoforged import) added must be flagged.
 function plant(file) {
   if (!file || !fs.existsSync(file)) { console.error('RESIDUE ERROR: --plant needs an existing Java file'); return 2; }
@@ -182,15 +242,14 @@ function plant(file) {
     const text = fs.readFileSync(file, 'utf8');
     const before = scanText(text).length;
     const copy = path.join(root, path.basename(file));
-    fs.writeFileSync(copy, text.replace(/^(package [^;]*;)/m, '$1\nimport net.neoforged.fml.PlantedResidue;'));
+    const imp = 'import net.neoforged.fml.PlantedResidue;';
+    fs.writeFileSync(copy, /^package [^;]*;/m.test(text) ? text.replace(/^(package [^;]*;)/m, `$1\n${imp}`) : `${imp}\n${text}`);
     const after = scanText(fs.readFileSync(copy, 'utf8'));
     if (after.length > before && after.some((h) => h.id === 'L1')) { console.log(`PLANTED CAUGHT ${path.basename(file)}: ${before} -> ${after.length} matches`); return 0; }
     console.error('PLANTED MISSED: the planted 1.21 import was not flagged'); return 1;
   } finally { rmDir(root); }
 }
 
-const argv = process.argv.slice(2);
-const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
 if (argv.includes('--control')) process.exit(control());
 else if (argv.includes('--compare') || argv.includes('--upstream')) {
   const sha = opt('--upstream'), d = opt('--compare');
@@ -198,4 +257,4 @@ else if (argv.includes('--compare') || argv.includes('--upstream')) {
   process.exit(compare(sha, d));
 } else if (argv.includes('--plant')) process.exit(plant(opt('--plant')));
 else if (argv.includes('--owns-from')) process.exit(scan([], opt('--owns-from')));
-else process.exit(scan(argv.filter((a) => a !== '--all')));
+else process.exit(scan(pathArgs(argv)));
