@@ -17,7 +17,7 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.StringUtil;
-import net.neoforged.neoforge.network.PacketDistributor;
+import io.github.livingtablectrl.seamkit.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 public class TypewriterScreen extends Screen {

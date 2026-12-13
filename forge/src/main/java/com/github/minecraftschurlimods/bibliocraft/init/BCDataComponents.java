@@ -7,9 +7,9 @@ import com.github.minecraftschurlimods.bibliocraft.content.stockroomcatalog.Stoc
 import com.github.minecraftschurlimods.bibliocraft.content.tapemeasure.StoredPosition;
 import com.github.minecraftschurlimods.bibliocraft.content.typewriter.TypewriterPage;
 import com.mojang.serialization.Codec;
-import net.minecraft.core.component.DataComponentType;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
+import io.github.livingtablectrl.seamkit.component.DataComponentType;
+import io.github.livingtablectrl.seamkit.codec.RegistryFriendlyByteBuf;
+import io.github.livingtablectrl.seamkit.codec.StreamCodec;
 
 import java.util.function.Supplier;
 

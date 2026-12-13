@@ -2,7 +2,7 @@ package com.github.minecraftschurlimods.bibliocraft.client.jei;
 
 import mezz.jei.api.ingredients.subtypes.ISubtypeInterpreter;
 import mezz.jei.api.ingredients.subtypes.UidContext;
-import net.minecraft.core.component.DataComponents;
+import io.github.livingtablectrl.seamkit.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 

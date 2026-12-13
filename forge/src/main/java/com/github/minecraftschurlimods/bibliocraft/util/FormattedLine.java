@@ -4,25 +4,26 @@ import com.github.minecraftschurlimods.bibliocraft.api.BibliocraftApi;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.buffer.ByteBuf;
-import net.minecraft.network.RegistryFriendlyByteBuf;
+import io.github.livingtablectrl.seamkit.codec.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Style;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import io.github.livingtablectrl.seamkit.codec.ByteBufCodecs;
+import io.github.livingtablectrl.seamkit.codec.StreamCodec;
 import net.minecraft.util.ExtraCodecs;
+import io.github.livingtablectrl.seamkit.codec.SeamCodecs;
 
 public record FormattedLine(String text, Style style, int size, Mode mode, Alignment alignment) {
     public static final int MIN_SIZE = 5;
     public static final int MAX_SIZE = 35;
     public static final Codec<FormattedLine> CODEC = RecordCodecBuilder.create(inst -> inst.group(
             Codec.STRING.fieldOf("text").forGetter(FormattedLine::text),
-            Style.Serializer.CODEC.fieldOf("style").forGetter(FormattedLine::style),
+            SeamCodecs.STYLE_CODEC.fieldOf("style").forGetter(FormattedLine::style),
             ExtraCodecs.intRange(MIN_SIZE, MAX_SIZE).fieldOf("size").forGetter(FormattedLine::size),
             Mode.CODEC.fieldOf("mode").forGetter(FormattedLine::mode),
             Alignment.CODEC.fieldOf("alignment").forGetter(FormattedLine::alignment)
     ).apply(inst, FormattedLine::new));
     public static final StreamCodec<RegistryFriendlyByteBuf, FormattedLine> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.STRING_UTF8, FormattedLine::text,
-            Style.Serializer.TRUSTED_STREAM_CODEC, FormattedLine::style,
+            SeamCodecs.STYLE, FormattedLine::style,
             ByteBufCodecs.INT, FormattedLine::size,
             Mode.STREAM_CODEC, FormattedLine::mode,
             Alignment.STREAM_CODEC, FormattedLine::alignment,

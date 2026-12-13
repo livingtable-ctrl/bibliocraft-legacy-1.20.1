@@ -7,10 +7,10 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
-import net.minecraft.core.component.DataComponentType;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import io.github.livingtablectrl.seamkit.component.DataComponentType;
+import io.github.livingtablectrl.seamkit.codec.RegistryFriendlyByteBuf;
+import io.github.livingtablectrl.seamkit.codec.ByteBufCodecs;
+import io.github.livingtablectrl.seamkit.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeSerializer;
@@ -18,6 +18,7 @@ import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
 import java.util.List;
+import io.github.livingtablectrl.seamkit.codec.SeamCodecs;
 
 public class PrintingTableCloningRecipe extends PrintingTableRecipe {
     public static final MapCodec<PrintingTableCloningRecipe> CODEC = RecordCodecBuilder.mapCodec(inst -> inst.group(
@@ -28,8 +29,8 @@ public class PrintingTableCloningRecipe extends PrintingTableRecipe {
     ).apply(inst, PrintingTableCloningRecipe::new));
     public static final StreamCodec<RegistryFriendlyByteBuf, PrintingTableCloningRecipe> STREAM_CODEC = StreamCodec.composite(
             DataComponentType.STREAM_CODEC.apply(ByteBufCodecs.list()), e -> e.dataComponentTypes,
-            Ingredient.CONTENTS_STREAM_CODEC.apply(ByteBufCodecs.list()), e -> e.ingredients,
-            ItemStack.STREAM_CODEC, e -> e.result,
+            StreamCodec.<RegistryFriendlyByteBuf, Ingredient>of((buf, ingredient) -> ingredient.toNetwork(buf), Ingredient::fromNetwork).apply(ByteBufCodecs.list()), e -> e.ingredients,
+            SeamCodecs.ITEM_STACK, e -> e.result,
             ByteBufCodecs.INT, e -> e.duration,
             PrintingTableCloningRecipe::new);
     protected final List<DataComponentType<?>> dataComponentTypes;

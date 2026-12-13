@@ -4,10 +4,10 @@ import com.github.minecraftschurlimods.bibliocraft.init.BCDataComponents;
 import com.github.minecraftschurlimods.bibliocraft.util.BCUtil;
 import com.github.minecraftschurlimods.bibliocraft.util.CodecUtil;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import io.github.livingtablectrl.seamkit.codec.StreamCodec;
+import io.github.livingtablectrl.seamkit.network.CustomPacketPayload;
 import net.minecraft.world.InteractionHand;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
+import io.github.livingtablectrl.seamkit.network.IPayloadContext;
 
 public record ClipboardSyncPacket(ClipboardContent content, InteractionHand hand) implements CustomPacketPayload {
     public static final Type<ClipboardSyncPacket> TYPE = new Type<>(BCUtil.bcLoc("clipboard_sync"));

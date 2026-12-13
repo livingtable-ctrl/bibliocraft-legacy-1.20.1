@@ -3,12 +3,12 @@ package com.github.minecraftschurlimods.bibliocraft.init;
 import com.github.minecraftschurlimods.bibliocraft.api.BibliocraftApi;
 import com.github.minecraftschurlimods.bibliocraft.util.BCUtil;
 import com.github.minecraftschurlimods.bibliocraft.util.CompatUtil;
-import net.minecraft.core.component.DataComponents;
+import io.github.livingtablectrl.seamkit.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.DyedItemColor;
+import io.github.livingtablectrl.seamkit.component.vanilla.DyedItemColor;
 import net.minecraft.world.level.ItemLike;
 
 import java.util.Collection;

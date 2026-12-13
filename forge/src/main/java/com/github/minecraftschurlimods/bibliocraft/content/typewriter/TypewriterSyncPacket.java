@@ -4,15 +4,16 @@ import com.github.minecraftschurlimods.bibliocraft.init.BCSoundEvents;
 import com.github.minecraftschurlimods.bibliocraft.util.BCUtil;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
+import io.github.livingtablectrl.seamkit.codec.ByteBufCodecs;
+import io.github.livingtablectrl.seamkit.codec.StreamCodec;
+import io.github.livingtablectrl.seamkit.network.CustomPacketPayload;
+import io.github.livingtablectrl.seamkit.network.IPayloadContext;
+import io.github.livingtablectrl.seamkit.codec.SeamCodecs;
 
 public record TypewriterSyncPacket(BlockPos pos, TypewriterPage page, boolean playSound) implements CustomPacketPayload {
     public static final Type<TypewriterSyncPacket> TYPE = new Type<>(BCUtil.bcLoc("typewriter_sync"));
     public static final StreamCodec<ByteBuf, TypewriterSyncPacket> STREAM_CODEC = StreamCodec.composite(
-            BlockPos.STREAM_CODEC, TypewriterSyncPacket::pos,
+            SeamCodecs.BLOCK_POS, TypewriterSyncPacket::pos,
             TypewriterPage.STREAM_CODEC, TypewriterSyncPacket::page,
             ByteBufCodecs.BOOL, TypewriterSyncPacket::playSound,
             TypewriterSyncPacket::new);

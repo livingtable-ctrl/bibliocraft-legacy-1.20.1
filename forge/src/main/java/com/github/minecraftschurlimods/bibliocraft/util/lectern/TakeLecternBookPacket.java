@@ -3,17 +3,18 @@ package com.github.minecraftschurlimods.bibliocraft.util.lectern;
 import com.github.minecraftschurlimods.bibliocraft.util.BCUtil;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import io.github.livingtablectrl.seamkit.codec.StreamCodec;
+import io.github.livingtablectrl.seamkit.network.CustomPacketPayload;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.LecternBlock;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
+import io.github.livingtablectrl.seamkit.network.IPayloadContext;
+import io.github.livingtablectrl.seamkit.codec.SeamCodecs;
 
 public record TakeLecternBookPacket(BlockPos pos) implements CustomPacketPayload {
     public static final Type<TakeLecternBookPacket> TYPE = new Type<>(BCUtil.bcLoc("take_lectern_book"));
     public static final StreamCodec<ByteBuf, TakeLecternBookPacket> STREAM_CODEC = StreamCodec.composite(
-            BlockPos.STREAM_CODEC, TakeLecternBookPacket::pos,
+            SeamCodecs.BLOCK_POS, TakeLecternBookPacket::pos,
             TakeLecternBookPacket::new);
 
     public void handle(IPayloadContext context) {

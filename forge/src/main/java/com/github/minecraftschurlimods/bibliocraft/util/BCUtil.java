@@ -35,6 +35,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
+import io.github.livingtablectrl.seamkit.compat.Ids;
 
 /**
  * Utility class holding various helper methods.
@@ -51,7 +52,7 @@ public final class BCUtil {
      * @return A {@link ResourceLocation} with the "minecraft" namespace and the given path.
      */
     public static ResourceLocation mcLoc(String path) {
-        return ResourceLocation.withDefaultNamespace(path);
+        return Ids.withDefaultNamespace(path);
     }
 
     /**
@@ -59,7 +60,7 @@ public final class BCUtil {
      * @return A {@link ResourceLocation} with the "c" namespace and the given path.
      */
     public static ResourceLocation cLoc(String path) {
-        return ResourceLocation.fromNamespaceAndPath("c", path);
+        return Ids.of("c", path);
     }
 
     /**
@@ -67,7 +68,7 @@ public final class BCUtil {
      * @return A {@link ResourceLocation} with the "bibliocraft" namespace and the given path.
      */
     public static ResourceLocation bcLoc(String path) {
-        return ResourceLocation.fromNamespaceAndPath(BibliocraftApi.MOD_ID, path);
+        return Ids.of(BibliocraftApi.MOD_ID, path);
     }
 
     /**
@@ -76,7 +77,7 @@ public final class BCUtil {
      * @return A {@link ResourceLocation} with the given namespace and path.
      */
     public static ResourceLocation modLoc(String namespace, String path) {
-        return ResourceLocation.fromNamespaceAndPath(namespace, path);
+        return Ids.of(namespace, path);
     }
 
     /**
