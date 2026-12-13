@@ -16,10 +16,13 @@ export const rmDir = (d) => fs.rmSync(d, { recursive: true, force: true });
 
 // Text mode returns a string. { buffer: true } returns a Buffer: Node 24 throws ERR_UNKNOWN_ENCODING for encoding: 'buffer' together with a string input
 // (the input is encoded with that name), so buffer mode passes no encoding at all and turns a string input into a Buffer first.
-export function git(args, opts = {}) {
+export function gitExecOptions(opts = {}) {
   const o = { cwd: opts.cwd || repoRoot, maxBuffer: 1 << 28, input: opts.input };
   if (opts.buffer) { if (typeof o.input === 'string') o.input = Buffer.from(o.input, 'utf8'); } else o.encoding = 'utf8';
-  return execFileSync('git', args, o);
+  return o;
+}
+export function git(args, opts = {}) {
+  return execFileSync('git', args, gitExecOptions(opts));
 }
 
 // A controlled run: each case is [name, boolean]. Prints one line per case and the CONTROL OK / FAILED line.
@@ -113,5 +116,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     ['buffer mode with a Buffer input returns a Buffer', Buffer.isBuffer(b) && b.toString().trim() === '587be6b4c3f93f93c489c0111bba5596147a26cb'],
     ['text mode returns a string', typeof c === 'string' && c.trim() === '587be6b4c3f93f93c489c0111bba5596147a26cb'],
     ['buffer mode without input returns the file bytes as a Buffer', Buffer.isBuffer(d) && d.length > 0],
-  ], 4));
+    // independent of the Node version (Node 22 accepts the old shape, Node 24 throws): buffer mode never passes an encoding and always turns a string input into a Buffer
+    ['the exec options never hold an encoding in buffer mode and hold a Buffer input, and hold encoding utf8 in text mode', (() => { const bo = gitExecOptions({ buffer: true, input: 'x' }); const to = gitExecOptions({ input: 'x' }); return !('encoding' in bo) && Buffer.isBuffer(bo.input) && to.encoding === 'utf8'; })()],
+  ], 5));
 }

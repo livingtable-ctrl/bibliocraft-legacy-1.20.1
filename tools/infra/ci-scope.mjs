@@ -34,7 +34,8 @@ const reviewPath = (t) => `port/notes/${t}/review.md`;
 // merged = the note exists, or HEAD's history ever added it
 export function isMerged(root, t) {
   if (fs.existsSync(path.join(root, reviewPath(t)))) return true;
-  try { return git(['log', '-1', '--diff-filter=A', '--format=%H', 'HEAD', '--', reviewPath(t)], { cwd: root }).trim() !== ''; } catch { return false; } // cond:history
+  // a git failure is an error, never "not merged"
+  return git(['log', '-1', '--diff-filter=A', '--format=%H', 'HEAD', '--', reviewPath(t)], { cwd: root }).trim() !== ''; // cond:history
 }
 
 // the ledger of a task: exactly one port/tasks/T<n>-*/GATES.md with an OWNS: line; throws otherwise (fail closed)
@@ -92,7 +93,14 @@ function cmdStatus(root, env) {
 
 function cmdLint(root, name, lintRoot) {
   if (!LINTS.includes(name)) { console.error(`usage: ci-scope.mjs lint <${LINTS.join('|')}>`); return 2; }
-  const { merged, pending } = scope(root);
+  const { merged, pending, full } = scope(root);
+  if (full) { // once every task has merged the whole tree is judged, like the bare lint before this task: a file nobody owns is linted too
+    const r = spawnSync(process.execPath, [path.join(REAL_ROOT, 'tools', 'port-helper', 'lint', `${name}.mjs`), ...(lintRoot ? ['--root', root] : [])], { encoding: 'utf8', cwd: root, maxBuffer: 1 << 28 });
+    console.log(`${name}: STRICT, every porting task has merged: the whole forge/src tree is judged, exit ${r.status}`);
+    const text = `${r.stdout || ''}${r.stderr || ''}`.trim();
+    if (text) console.log(text.split('\n').map((l) => `  ${l}`).join('\n'));
+    return r.status === 0 ? 0 : 1; // cond:lint-full
+  }
   if (!merged.length) { console.log(`0 of ${JUDGED.length} porting tasks merged: nothing judged by ${name} (pending: ${JUDGED[0]}..${JUDGED[JUDGED.length - 1]})`); return 0; }
   let bad = 0;
   for (const t of merged) {
@@ -214,6 +222,9 @@ function control() {
     const nomatch = mk('nomatch', { merged: ['T8'], owns: { T8: 'forge/src/main/java/x/nowhere/**' }, files: { 'forge/src/main/java/x/other/B.java': clean } });
     cases.push(['a merged task whose OWNS matches no Java file makes the lint exit 2, which fails the step (never a pass)', LINTS.every((n) => run(nomatch, ['lint', n]).status === 1)]);
     cases.push(['a lint name that is not one of the two is a usage error (exit 2)', run(zero, ['lint', 'other']).status === 2]);
+    // strict: the whole tree is linted, including a file no task owns
+    const strictLint = mk('strictlint', { merged: FULL_AFTER, tasks: FULL_AFTER, files: { 'forge/src/main/java/x/newpkg/N.java': dirty } });
+    cases.push(['once every task has merged, the lints judge the whole tree: a dirty file that no task owns fails the residue lint (exit 1), and a clean tree passes both', run(strictLint, ['lint', 'residue']).status === 1 && LINTS.every((n) => run(mk(`strictclean-${n}`, { merged: FULL_AFTER, tasks: FULL_AFTER, files: { 'forge/src/main/java/x/newpkg/N.java': clean } }), ['lint', n]).status === 0)]);
     // merged signal
     const hist = mk('hist', { merged: ['T8'] });
     fs.rmSync(path.join(hist, reviewPath('T8')));

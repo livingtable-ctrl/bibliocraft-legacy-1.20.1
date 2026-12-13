@@ -1,12 +1,12 @@
 // G15: the CI workflow builds with a literal Java 17 on every push (a bare push: trigger, no filter), runs runGameTestServer and checks its result
-// afterwards under if: always(), and runs the Node checks (silent-override lint, residue scan, path scan), in every job and every matching step, none
+// afterwards under if: always() && steps.scope.outputs.full == 'true' (the strict steps are skipped by design until T8-T18 have merged), and runs the Node checks (silent-override lint, residue scan, path scan), in every job and every matching step, none
 // of them switched off or allowed to fail; a piped GameTest run needs pipefail before the pipe.
 // This is NOT a YAML parser: it accepts a canonical subset and refuses every other line (fail closed), so a layout a real YAML parser would read
 // differently cannot hide a switched-off job or step. The workflow text is first reduced to printable ASCII plus LF (CRLF is normalised); outside
 // block scalars (run: |) every line is a whole-line comment, \`key:\` or \`key: value\` or \`- value\` with even indentation and exactly one space after
 // the dash, and a value never starts with ! & * ? " ' { [ % @ or a backtick, nor a dash followed by a space, nor a lone dash (except the on: list). Every refusal is one line marked \`// cond:<name>\`;
 // --control plants each of them and tools/infra/mutation-sweep.mjs removes them one at a time (each mutant must make the control fail).
-// Every required step (build, GameTests, result check, the three Node-check steps) is also refused if its command lines have a `||` anywhere, end in
+// Every required step (build, GameTests, result check, the three Node-check steps, the ci-scope status/lint/compile steps) is also refused if its command lines have a `||` anywhere, end in
 // `exit 0` (with or without `;` or a comment) or a lone `exit`, or turn errexit off (`set +e`, `set +ex`, `set +o errexit`), and any pipe in them needs pipefail.
 // It guards against MISTAKES, not deliberate evasion (R23). ACCEPTED BY DESIGN (Info; re-read whenever this checker changes):
 //  - YAML tags and anchors after an extra-space dash (`-   !!str if: false`, `-   &a ...`): crafted input (the extra space is refused anyway);
@@ -183,9 +183,12 @@ export function guardProblems(gradleText) {
   if (!throws(/^\s*if\s*\(\s*ciScopedMarker\s*&&\s*!compileErrorsExpected\s*\)\s*\{\s*$/)) p.push('forge/build.gradle does not throw when BIBLIOCRAFT_CI_SCOPED_COMPILE is set without BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED'); // cond:guard-marker-alone
   if (!lines.some((l) => /^\s*def\s+ciScopedMarker\s*=\s*System\.getenv\('BIBLIOCRAFT_CI_SCOPED_COMPILE'\)\s*==\s*'1'\s*$/.test(l))) p.push('forge/build.gradle does not read BIBLIOCRAFT_CI_SCOPED_COMPILE == 1 as the scoped-compile marker'); // cond:guard-marker
   const tl = lines.find((l) => /^\s*def\s+ciScopedTasks\s*=/.test(l)) || '';
-  const named = [...tl.matchAll(/'([^']*)'/g)].map((m) => m[1]);
+  const items = ((/\[([^\]]*)\]/.exec(tl) || [])[1] || '').split(',').map((s) => s.trim());
+  const named = items.map((s) => /^'([^']*)'$/.exec(s)?.[1]);
   if (!/^\s*def\s+ciScopedTasks\s*=\s*\[[^\]]*\]\s+as\s+Set\s*$/.test(tl) || named.length !== SCOPED_TASKS.length || SCOPED_TASKS.some((x) => !named.includes(x))) p.push('forge/build.gradle ciScopedTasks is not exactly the four compile tasks'); // cond:guard-tasks
   if (!lines.some((l) => /^\s*def\s+ciScopedCompile\s*=\s*ciScopedMarker\s*&&\s*\(gradle\.startParameter\.taskNames\s+as\s+Set\)\s*==\s*ciScopedTasks\s*$/.test(l))) p.push('forge/build.gradle ciScopedCompile does not compare the command-line task names with ciScopedTasks'); // cond:guard-names
+  // the scoped compile accepts the label UP-TO-DATE only because every compile task is forced to run under the tolerated-errors env: that line must stay
+  if (!lines.some((l) => /^\s*outputs\.upToDateWhen\s*\{\s*false\s*\}/.test(l))) p.push('forge/build.gradle no longer forces the compile tasks to run (outputs.upToDateWhen { false }) under the tolerated-errors env'); // cond:guard-uptodate
   return p;
 }
 
@@ -239,12 +242,17 @@ export function validate(raw) {
     if (!/^\s*(?:-\s+)?if:\s*always\(\) && steps\.scope\.outputs\.full == 'true'\s*$/m.test(rs.code)) p.push("the GameTest result check has no if: always() && steps.scope.outputs.full == 'true' (a failed GameTest step would skip it)"); // cond:result-always
   }
   if (!matching(/:forge:build/).length) p.push('no build step'); // cond:no-build
+  // CI scope: a step plays ONE role. A step that runs the build and also a Node check (or the scoped compile) would take the strict if: and skip the check until T18
+  const ROLES = [/runGameTestServer/, /:forge:build/, /check-gametest-result\.mjs/, COMPILE_STEP, STATUS_STEP, /silent-override\.mjs|ci-scope\.mjs\s+lint\s+silent-override\b/, /residue\.mjs|ci-scope\.mjs\s+lint\s+residue\b/, /scan-paths\.mjs/];
+  for (const st of all) if (ROLES.filter((re) => re.test(runLines(st).join('\n'))).length > 1) p.push(`one step plays more than one role (a strict or scoped step shared with a Node check): ${st.code.split('\n')[0].trim().slice(0, 40)}`); // cond:one-role
+  // the ci-scope lint and compile steps are exactly their one command (no --root, no --control, no extra word)
+  for (const st of all.filter((s) => /ci-scope\.mjs\s+(?:lint|compile)\b/.test(s.code))) if (!runLines(st).some((l) => /^\s*(?:run:\s*)?node tools\/infra\/ci-scope\.mjs (?:lint (?:silent-override|residue)|compile)\s*$/.test(l))) p.push(`a ci-scope lint or compile step is not exactly its one command: ${st.code.split('\n')[0].trim().slice(0, 40)}`); // cond:scope-exact
   // CI scope: the strict build and the GameTests carry exactly the full == true form, the scoped compile exactly the complement, and a job with a strict build also has a scoped compile
   for (const st of all.filter((s) => MUST_CARRY(s.code))) if (!allowedIf(st.code).some((v) => new RegExp(`^\\s*(?:-\\s+)?if:\\s*${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'm').test(st.code))) p.push(`a strict or scoped step does not carry exactly the if: ${allowedIf(st.code)[0]} (${st.code.split('\n')[0].trim().slice(0, 40)})`); // cond:if-form
   if (!matching(COMPILE_STEP).length) p.push('no scoped compile step (node tools/infra/ci-scope.mjs compile)'); // cond:no-compile
   for (const j of jobs) if (j.steps.some((s) => /:forge:build/.test(s.code)) && !j.steps.some((s) => COMPILE_STEP.test(s.code))) p.push(`job ${j.name} has a strict build but no scoped compile step`); // cond:compile-job
   for (const [re, name] of [[/silent-override\.mjs|ci-scope\.mjs\s+lint\s+silent-override\b/, 'silent-override lint'], [/residue\.mjs|ci-scope\.mjs\s+lint\s+residue\b/, 'residue scan'], [/scan-paths\.mjs/, 'path scan']]) if (!matching(re).length) p.push(`no ${name} step`); // cond:no-needle-step
-  // a required step that is switched off or allowed to fail checks nothing: only an exact `if: always()` and continue-on-error false pass
+  // a required step that is switched off or allowed to fail checks nothing: only its own exact if: (allowedIf) and continue-on-error false pass
   for (const [re, name] of [[/runGameTestServer/, 'GameTests'], [/check-gametest-result\.mjs/, 'GameTest result check'], [/:forge:build/, 'build'], [/silent-override\.mjs|ci-scope\.mjs\s+lint\s+silent-override\b/, 'silent-override lint'], [/residue\.mjs|ci-scope\.mjs\s+lint\s+residue\b/, 'residue scan'], [/scan-paths\.mjs/, 'path scan'], [COMPILE_STEP, 'scoped compile']]) {
     for (const st of matching(re)) if (switchedOff(st.code.split('\n'), allowedIf(st.code)).length) p.push(`the ${name} step is switched off or allowed to fail (${switchedOff(st.code.split('\n'), allowedIf(st.code)).join(', ')})`); // cond:step-off
   }
@@ -351,6 +359,16 @@ if (process.argv.includes('--control')) {
   add('no-needle-step', sub('node tools/infra/ci-scope.mjs lint silent-override', 'echo skipped'), 'no silent-override lint step');
   add('no-needle-step', sub('node tools/infra/ci-scope.mjs lint residue', 'echo skipped'), 'no residue scan step');
   for (const [a, b] of [['jobs:\n', 'env:\n  BIBLIOCRAFT_CI_SCOPED_COMPILE: 1\njobs:\n'], ['    runs-on: ubuntu-latest\n', '    runs-on: ubuntu-latest\n    env:\n      BIBLIOCRAFT_CI_SCOPED_COMPILE: 1\n'], [COMPILE, `${COMPILE}        env:\n          BIBLIOCRAFT_CI_SCOPED_COMPILE: '1'\n`]]) add('marker-env', sub(a, b), 'sets BIBLIOCRAFT_CI_SCOPED_COMPILE');
+  // one role per step: the build with the path scan, a lint or the scoped compile inside it (the separate steps removed)
+  const stripSteps = (text, names) => names.reduce((txt, n) => rx(new RegExp(`      - name: ${n}\\n[\\s\\S]*?(?=      - name: )`), '', txt), text);
+  const buildRunning = (cmds, base) => rx(/      - name: Build\n[\s\S]*?(?=      - name: GameTests\n)/, `      - name: Build\n        if: ${FULLIF}\n        run: |\n${cmds.map((c) => `          ${c}\n`).join('')}`, base);
+  add('one-role', buildRunning(['node tools/infra/scan-paths.mjs --history', 'node tools/infra/ci-scope.mjs lint silent-override', 'node tools/infra/ci-scope.mjs lint residue', './gradlew :forge:build --no-daemon'], stripSteps(good, ['Username and path scan', 'Silent-override lint', '1.21 residue scan'])), 'plays more than one role');
+  add('one-role', buildRunning(['node tools/infra/ci-scope.mjs compile', './gradlew :forge:build --no-daemon'], stripSteps(good, ['Scoped compile'])), 'plays more than one role');
+  add('one-role', sub(BUILDIF + '        run: ./gradlew :forge:build --no-daemon\n', BUILDIF + '        run: |\n          node tools/infra/ci-scope.mjs compile\n          ./gradlew :forge:build --no-daemon\n'), 'plays more than one role');
+  add('one-role', sub('        run: node tools/infra/ci-scope.mjs lint residue\n', '        run: |\n          node tools/infra/ci-scope.mjs lint residue\n          node tools/infra/scan-paths.mjs --history\n'), 'plays more than one role');
+  add('scope-exact', sub('run: node tools/infra/ci-scope.mjs lint residue', 'run: node tools/infra/ci-scope.mjs lint residue --root build'), 'not exactly its one command');
+  add('scope-exact', sub('run: node tools/infra/ci-scope.mjs lint silent-override', 'run: node tools/infra/ci-scope.mjs lint silent-override --control'), 'not exactly its one command');
+  add('scope-exact', sub('run: node tools/infra/ci-scope.mjs compile', 'run: node tools/infra/ci-scope.mjs compile --control'), 'not exactly its one command');
   // the compile-errors switch in a workflow env: (workflow, job or step level)
   for (const [a, b] of [['jobs:\n', 'env:\n  BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED: 1\njobs:\n'], ['    runs-on: ubuntu-latest\n', '    runs-on: ubuntu-latest\n    env:\n      BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED: 1\n'], [BUILD, `${BUILD}        env:\n          BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED: '1'\n`]]) add('compile-errors-env', sub(a, b), 'sets BIBLIOCRAFT_COMPILE_ERRORS_EXPECTED');
   // shell tricks that make a required step pass whatever happens
@@ -402,6 +420,8 @@ if (process.argv.includes('--control')) {
     && gmut("System.getenv('BIBLIOCRAFT_CI_SCOPED_COMPILE') == '1'", "System.getenv('X') == '1'") === 1
     && gmut("':forge:compileTestJava']", "':forge:compileTestJava', ':forge:build']") === 1
     && gmut("':forge:compileApiJava', ", '') === 1
+    && gmut("':forge:compileTestJava']", "':forge:compileTestJava', \":forge:build\"]") === 1
+    && gmut('outputs.upToDateWhen { false }', 'outputs.upToDateWhen { true }') === 1
     && gmut('ciScopedMarker && (gradle.startParameter.taskNames as Set) == ciScopedTasks', 'ciScopedMarker') === 1;
   const refused = bad.filter(([, text, msg]) => !validate(text).some((x) => x.includes(msg)));
   const okWorkflows = [sub(BUILD, `${BUILD}        env:\n          GRADLE_OPTS: \${{ vars.X || '-Xmx3g' }}\n`), sub(BUILD, `${BUILD}        run: |\n          set -euo pipefail\n`), sub(BUILD, `${BUILD}        run: |\n          set +x\n`), good, good.replace(/\n/g, '\r\n'), withCat, sub('          mkdir -p build/logs', '          set -o pipefail\n          mkdir -p build/logs', noShell), sub('# the cheap checks', '# a comment with ? if and { [ & * ! % @ is fine\n      # the cheap checks')];

@@ -1,7 +1,7 @@
 # CI scope: what was built and what was measured (brief BIBLIOCRAFT-CI-SCOPE, owner decision 2026-12-13 "Scan ported files only")
 
 ## Design
-- `tools/infra/ci-scope.mjs` (new): `status`, `lint <silent-override|residue>`, `compile`, `--control` (17 cases, 8 marked conditions, sweep 8/8).
+- `tools/infra/ci-scope.mjs` (new): `status`, `lint <silent-override|residue>`, `compile`, `--control` (18 cases, 9 marked conditions, sweep 9/9).
 - Judged list: T8-T17 (their OWNS globs split forge/src exactly: 236 Java files, none unowned, none doubly owned). NOT judged by design: T7 (OWNS `forge/src/**`, a whole-tree sweep: merging it would judge everything) and T22 (OWNS `forge/src/main/java/**`, covered by the owners; its tests sit under T17).
 - Merged = `port/notes/T<n>/review.md` exists, or HEAD's history ever added it (a later delete or move does not un-merge; planted case). Ruling R5-20 (option A): CI is strict (strict `./gradlew :forge:build` and the GameTests required, no code change) once T8-T18 have all merged, so the strict build is proven on T18's own branch.
 - Workflow: step `id: scope` (`ci-scope.mjs status`, writes `full=true|false` to `$GITHUB_OUTPUT`); lints through `ci-scope.mjs lint`; `Scoped compile` runs when `full != 'true'`; Build, GameTests run when `full == 'true'`; the result check runs `always() && full == 'true'`. The scoped compile itself refuses (exit 1) when every task has merged, so a missing or misread output turns red, never a silent skip of the strict build.
@@ -15,6 +15,11 @@
 - With the tolerated-errors env Gradle prints `UP-TO-DATE` for the four compile tasks although they ran (their diagnostics and `N errors` line come right before the label; compileDataJava and compileTestJava have no plain `> Task` line at all). `forge/build.gradle` forces upToDateWhen false there, so UP-TO-DATE is accepted and absent / NO-SOURCE / SKIPPED / FROM-CACHE are refused.
 - Windows: a repository path with a space broke `shell: true` spawning; the gradlew path is now quoted. CI (Linux) is unaffected.
 - `tools/infra/lib.mjs` git(): Node 24 throws ERR_UNKNOWN_ENCODING only for `{ buffer: true }` with a STRING input (`encoding: 'buffer'` is used to encode the input). Buffer mode now passes no encoding and converts a string input to a Buffer. Control `node tools/infra/lib.mjs --control` 4/4; with the old body it fails (3/4).
+
+## Review round 1 (Opus, 8a3964a4): 1 High, 1 Medium, 5 Low, 2 Info, all fixed in the next commit
+- High: a step that ran the build and also a Node check took the strict if: and skipped the check until T18: now `cond:one-role` (a step plays one role) and `cond:scope-exact` (the lint and compile steps are exactly their one command), both planted.
+- Medium: once every task has merged the lints judged only the OWNS globs: `ci-scope.mjs lint` now runs the bare whole-tree lint when strict (`cond:lint-full`, planted with a file no task owns).
+- Low: the guard task list is parsed element by element (a double-quoted extra task is refused); `outputs.upToDateWhen { false }` is pinned by `cond:guard-uptodate`; a git failure in the merged signal is an error, not "not merged"; the lib git() control got a Node-independent case (exec options, 5/5); stale header wording fixed.
 
 ## Accepted by design (Info, R23)
 - A wrongly committed review.md turns CI judged/strict early (fails closed).
