@@ -197,11 +197,15 @@ LICENSE (upstream MIT notice kept), README.md (unofficial-port label, credits), 
   final arbiter.
 - Every task logs its time per rule in `port/timelog/T<n>.md` (T5). Every Sonnet task ends with an Opus advisor review (R1) and fixes
   every finding (R17).
-- Any tag mapping whose 1.20.1 item set is not exactly the 1.21.1 `c:` tag's item set changes which items a recipe accepts. It goes to
-  `advisor` and then to the coordinator before it is written (T6).
+- Any tag mapping whose 1.20.1 item set is not exactly the 1.21.1 `c:` tag's item set, restricted to items that exist on 1.20.1
+  (ruling R5-5; the dropped 1.21-only items stay listed), changes which items a recipe accepts. It goes to `advisor` and then to the
+  coordinator before it is written (T6).
 - An `API-DIFF` mark names what it covers:
   - an API-DELTA row id, for example `// API-DIFF AD-I1` (the ids carry an `AD-` prefix so they never clash with task or gate ids); or
   - a section heading plus API name of `seamkit/NOTES/api-differences.md`, which has no row ids.
+
+  A mark on a line that holds a 1.21 name the residue scanner flags must use the AD row id form; the residue scanner reads comments
+  raw, so the section-heading form is only for API names that no scanned AD row covers (ruling R5-16).
 
   `codecs.mjs` refuses a bare mark.
 - The unlazy checker writes the absolute working directory, which holds the username, into every evidence line (`cwd=...`). After every
