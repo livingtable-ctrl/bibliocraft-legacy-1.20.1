@@ -17,7 +17,7 @@ Scope: A Node script that renames singular datapack folders to 1.20.1's plural o
 - [x] G2: planted faults: `--check --tag-map <fixture map>` fails on a temp tree holding one singular folder, one `neoforge:` key, one `minecraft:copy_components`, one `#c:` tag that the map sends to `forge:`, and one `c:` tag that is in neither the map nor its port-shipped list (a leftover `c:` tag definition file under `data/c/tags/` of a mapped tag is also refused; the control checks it as a precondition and prints CONTROL FAILED if it passes); it passes on the converted tree, where a `c:` tag on the port-shipped list (Q10) and `tags/enchantment` stay
   CHECK: node tools/port-helper/resources/resources.mjs --control
   EXPECT: CONTROL OK 5/5
-  EVIDENCE: automatic-evidence=v1; definition-sha256=b2e0b0b8a2466afcdf7ead3391deded571c5325d0a8de2e56293e255807a8ed7; exit=0; EXPECT=matched; output-sha256=32ff643ccde0d25b2b0cce7c0b8497a37887ca1defce1bc9a80f188f9b1a354c; output-bytes=1439; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
+  EVIDENCE: automatic-evidence=v1; definition-sha256=b2e0b0b8a2466afcdf7ead3391deded571c5325d0a8de2e56293e255807a8ed7; exit=0; EXPECT=matched; output-sha256=557ac6b06b0eab45f30629d1b70a412cf524b9128d49008b20e91e2fca1a1ca6; output-bytes=1536; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
 - [ ] G3: port/timelog/T4.md logs every work session of this task by rule id, minutes, sites and who did the edit
   CHECK: node tools/port-helper/timelog/timelog.mjs check --task T4
