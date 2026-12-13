@@ -12,7 +12,7 @@ Scope: A Node script that renames singular datapack folders to 1.20.1's plural o
 - [x] G1: its dry run over the upstream generated data (git 52b2346) lists exactly the folder moves and `neoforge:` key files that port/API-DELTA.md measured (singularFolderFiles, neoforgeKeyFiles)
   CHECK: node tools/port-helper/resources/resources.mjs --dry-run --upstream 52b2346 --compare port/API-DELTA.md
   EXPECT: DRY RUN MATCHES API-DELTA
-  EVIDENCE: automatic-evidence=v1; definition-sha256=320e567c2baef2f170384e74ecb81688a7dd60a8e6d8af88b0858e9ec893b9ff; exit=0; EXPECT=matched; output-sha256=8f1b822e46a9b5174054fa4e313d060a719bd427d1ed1cfa083ebac660dbaf97; output-bytes=2935; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
+  EVIDENCE: automatic-evidence=v1; definition-sha256=320e567c2baef2f170384e74ecb81688a7dd60a8e6d8af88b0858e9ec893b9ff; exit=0; EXPECT=matched; output-sha256=1a8560e93169c48e2bd166d99265ffeef209ab59da57588c5e6b3b94f83ae247; output-bytes=3303; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
 - [x] G2: planted faults: `--check --tag-map <fixture map>` fails on a temp tree holding one singular folder, one `neoforge:` key, one `minecraft:copy_components`, one `#c:` tag that the map sends to `forge:`, and one `c:` tag that is in neither the map nor its port-shipped list; it passes on the converted tree, where a `c:` tag on the port-shipped list (Q10) and `tags/enchantment` stay
   CHECK: node tools/port-helper/resources/resources.mjs --control
