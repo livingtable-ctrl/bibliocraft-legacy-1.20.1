@@ -10,7 +10,7 @@ Scope: The 4 JEI files against `jei-1.20.1-forge-api` 15.75.0.244 (compile-only)
   EVIDENCE: pending
 
 - [ ] G1: the files this task owns compile against Forge 47.4 + Seam Kit 0.1 with Java 17: javac reports 0 errors in them in every source set (main, api, data and test, compiled in one run in which each of the four compile tasks really ran; errors elsewhere are other tasks' and are not counted)
-  CHECK: node tools/run-gradle.mjs --task T15 --allow-fail :forge:compileJava :forge:compileApiJava :forge:compileDataJava :forge:compileTestJava && node tools/owned-errors.mjs --task T15 --all-source-sets --owns-from port/tasks/T15-jei/GATES.md
+  CHECK: node tools/run-gradle.mjs --task T15 --quiet --allow-fail :forge:compileJava :forge:compileApiJava :forge:compileDataJava :forge:compileTestJava && node tools/owned-errors.mjs --task T15 --all-source-sets --owns-from port/tasks/T15-jei/GATES.md
   EXPECT: OWNED ERRORS 0
   EVIDENCE: pending
 

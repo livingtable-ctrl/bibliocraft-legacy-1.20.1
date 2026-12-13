@@ -10,7 +10,7 @@ Scope: Mod entry and event wiring on Forge (`FMLJavaModLoadingContext` bus, `Min
   EVIDENCE: pending
 
 - [ ] G1: the files this task owns compile against Forge 47.4 + Seam Kit 0.1 with Java 17: javac reports 0 errors in them in every source set (main, api, data and test, compiled in one run in which each of the four compile tasks really ran; errors elsewhere are other tasks' and are not counted)
-  CHECK: node tools/run-gradle.mjs --task T8 --allow-fail :forge:compileJava :forge:compileApiJava :forge:compileDataJava :forge:compileTestJava && node tools/owned-errors.mjs --task T8 --all-source-sets --owns-from port/tasks/T8-registration-glue/GATES.md
+  CHECK: node tools/run-gradle.mjs --task T8 --quiet --allow-fail :forge:compileJava :forge:compileApiJava :forge:compileDataJava :forge:compileTestJava && node tools/owned-errors.mjs --task T8 --all-source-sets --owns-from port/tasks/T8-registration-glue/GATES.md
   EXPECT: OWNED ERRORS 0
   EVIDENCE: pending
 
