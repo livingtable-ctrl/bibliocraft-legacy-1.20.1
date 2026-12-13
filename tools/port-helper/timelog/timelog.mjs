@@ -1,9 +1,12 @@
 // Per-rule time log (T5). One file per task, port/timelog/T<n>.md, one line per work session:
 //   - <YYYY-MM-DD> | <rule id | OTHER (note)> | <minutes> | <sites> | <helper|javac-led|hand>
-// Any other line (title, prose, blank) is free text; every line that starts with "- " must be a session line.
+// Free text (title, prose, blank lines) is allowed, but a line that starts with "- " must be a session line, and a line that looks like one
+// (starts with "* ", "+ ", "1. ", an indented "- ", or holds "YYYY-MM-DD |") is refused so no session is skipped silently.
+// Other files in port/timelog than T<n>.md are refused. The report's catalogue is read from the first table after its marker only.
 //   node tools/port-helper/timelog/timelog.mjs rules --from <codemod report>   the accepted ids equal the report's rule catalogue
 //   node tools/port-helper/timelog/timelog.mjs check --task T<n>               one task's file
 //   node tools/port-helper/timelog/timelog.mjs aggregate [--check]             build (or compare) port/TIMELOG.md
+//   node tools/port-helper/timelog/timelog.mjs report --check <decision.md> [--plant] | report --control   see report.mjs (T21's figures)
 //   node tools/port-helper/timelog/timelog.mjs --control                       planted faults, in a temp root
 import fs from 'node:fs';
 import path from 'node:path';
@@ -85,7 +88,7 @@ export function checkTask(root, task) {
 }
 
 const key = (t) => (t.startsWith('?') ? Infinity : taskNum(t));
-function listTasks(root) {
+export function listTasks(root) {
   const dir = path.join(root, 'port', 'timelog');
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir).map((n) => /^(T[1-9]\d*)\.md$/.exec(n)?.[1] ?? `?${n}`).sort((a, b) => key(a) - key(b) || (a < b ? -1 : 1));
@@ -192,7 +195,14 @@ function control() {
     const stray = buildAggregate(root);
     fs.rmSync(path.join(root, 'port', 'timelog', 't7.md'));
     const report = (rows) => reportRules('<!-- rule-catalogue -->\n| ID | x |\n|---|---|\n' + rows);
+    fs.writeFileSync(path.join(dir, 'extra.md'), '<!-- rule-catalogue -->\n| ID | x |\n|---|---|\n' + [...RULES, 'K10'].map((r) => `| ${r} | a |`).join('\n') + '\n');
+    const rulesOut = (() => { const log = console.log; let o = ''; console.log = (m) => { o += m; }; try { return [cmdRules(['--from', path.join(dir, 'extra.md')]), o]; } finally { console.log = log; } })();
+    fs.mkdirSync(path.join(root, 'port', 'tasks', 'T7-y'), { recursive: true });
+    put('T7', '');
+    const headerOnly = checkTask(root, 'T7');
     const list = [
+      ['report has an extra rule id K10', rulesOut[0] === 1 && rulesOut[1].includes('RULES MISMATCH')],
+      ['a log file with no session line', has(headerOnly, 'no session line')],
       ['unknown rule id K99', bad('- 2026-12-12 | K99 | 30 | 12 files | helper', 'is not a rule id')],
       ['catalogue row **V13**', report('| K1 | a |\n| **V13** | b |\n').some((x) => x.startsWith('BAD-ROW'))],
       ['no minutes field', bad('- 2026-12-12 | K1 | 12 files | helper', 'not "- <date>')],
@@ -208,9 +218,9 @@ function control() {
     const all = (names) => grp(names).length === names.length && grp(names).every(([, ok]) => ok);
     for (const [n, ok] of list) console.log(`  ${ok ? 'caught' : 'MISSED'} ${n}`);
     const cases = [
-      ['unknown rule ids (a task line, a catalogue row) are refused, and a good line passes', goodOk && all(['unknown rule id K99', 'catalogue row **V13**'])],
+      ['unknown rule ids (a task line, a catalogue row, a report with an extra id) are refused, and a good line passes', goodOk && all(['unknown rule id K99', 'catalogue row **V13**', 'report has an extra rule id K10'])],
       ['a line without minutes, with bad minutes, or written as a list item is refused', all(['no minutes field', 'minutes 30min', 'minutes 0', 'list item with *', 'indented list item', 'numbered list item'])],
-      ['a task that does not exist, and a mis-named log file, are refused', all(['task T8 has no ledger folder', 'file t7.md in timelog folder'])],
+      ['a task that does not exist, a mis-named log file, and a log with no session are refused', all(['task T8 has no ledger folder', 'file t7.md in timelog folder', 'a log file with no session line'])],
     ];
     let pass = 0;
     for (const [name, ok] of cases) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`); if (ok) pass++; }
@@ -221,8 +231,10 @@ function control() {
 
 const [cmd, ...rest] = process.argv.slice(2);
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (cmd === '--control') {
-    process.exit(control());
+  if (cmd === '--control') process.exit(control());
+  if (cmd === 'report') {
+    const { cmdReport } = await import('./report.mjs');
+    process.exit(cmdReport(rest, ROOT, path.resolve(ROOT, '..', '..', '..', 'reports', 'Codemod for 1.21 to 1.20.1 changes.md'), { RULES, checkTask, listTasks }));
   }
   const run = { rules: cmdRules, check: cmdCheck, aggregate: cmdAggregate }[cmd];
   if (!run) { console.log('usage: timelog.mjs rules --from <report> | check --task T<n> | aggregate [--check] | --control'); process.exit(2); }
