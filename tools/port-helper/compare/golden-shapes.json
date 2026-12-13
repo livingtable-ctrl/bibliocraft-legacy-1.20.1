@@ -818,6 +818,56 @@
             "item": "bibliocraft:c"
           },
           "show_notification": true
+        },
+        {
+          "type": "forge:conditional",
+          "recipes": [
+            {
+              "conditions": [
+                {
+                  "type": "forge:mod_loaded",
+                  "modid": "buzzier_bees"
+                }
+              ],
+              "recipe": {
+                "type": "minecraft:crafting_shaped",
+                "key": {
+                  "#": {
+                    "item": "minecraft:stick"
+                  }
+                },
+                "pattern": [
+                  "#"
+                ],
+                "result": {
+                  "item": "bibliocraft:c"
+                },
+                "show_notification": true
+              }
+            },
+            {
+              "conditions": [
+                {
+                  "type": "forge:true"
+                }
+              ],
+              "recipe": {
+                "type": "minecraft:crafting_shaped",
+                "key": {
+                  "#": {
+                    "item": "minecraft:stick"
+                  }
+                },
+                "pattern": [
+                  "#"
+                ],
+                "result": {
+                  "item": "bibliocraft:other"
+                },
+                "show_notification": true
+              }
+            }
+          ]
         }
       ]
     },
@@ -909,6 +959,30 @@
                 "rgb": -14869215
               }
             }
+          }
+        },
+        {
+          "type": "minecraft:crafting_shapeless",
+          "ingredients": [
+            {
+              "item": "minecraft:stick"
+            }
+          ],
+          "result": {
+            "item": "bibliocraft:sword_pedestal",
+            "nbt": "{display:{color:-14869215L}}"
+          }
+        },
+        {
+          "type": "minecraft:crafting_shapeless",
+          "ingredients": [
+            {
+              "item": "minecraft:stick"
+            }
+          ],
+          "result": {
+            "item": "bibliocraft:sword_pedestal",
+            "nbt": "{display:{color:-14869215b}}"
           }
         }
       ]
@@ -1216,6 +1290,71 @@
               ]
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "shaped recipe: the order of pattern rows is part of the recipe",
+      "rel": "data/bibliocraft/recipe/p.json",
+      "upstream": {
+        "type": "minecraft:crafting_shaped",
+        "key": {
+          "A": {
+            "item": "minecraft:stick"
+          },
+          "#": {
+            "item": "minecraft:stone"
+          }
+        },
+        "pattern": [
+          "A#",
+          "#A"
+        ],
+        "result": {
+          "count": 1,
+          "id": "bibliocraft:p"
+        }
+      },
+      "port": [
+        {
+          "type": "minecraft:crafting_shaped",
+          "key": {
+            "A": {
+              "item": "minecraft:stick"
+            },
+            "#": {
+              "item": "minecraft:stone"
+            }
+          },
+          "pattern": [
+            "A#",
+            "#A"
+          ],
+          "result": {
+            "item": "bibliocraft:p"
+          },
+          "show_notification": true
+        }
+      ],
+      "reject": [
+        {
+          "type": "minecraft:crafting_shaped",
+          "key": {
+            "A": {
+              "item": "minecraft:stick"
+            },
+            "#": {
+              "item": "minecraft:stone"
+            }
+          },
+          "pattern": [
+            "#A",
+            "A#"
+          ],
+          "result": {
+            "item": "bibliocraft:p"
+          },
+          "show_notification": true
         }
       ]
     }

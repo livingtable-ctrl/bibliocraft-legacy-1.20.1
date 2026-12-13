@@ -202,10 +202,11 @@ export function build({ downloads, forgeJar, mc1201Jar }) {
   const g = findGradleJars({ forge: forgeJar, mc: mc1201Jar });
   if (!g.forge || !g.mc) throw new Error('the Forge 47.4.x universal jar or the Minecraft 1.20.1 jar was not found in the Gradle cache (use --forge-jar / --mc1201-jar)');
   const t = tags1201(tagMap, g, t121);
-  { // which minecraft: ids exist on 1.20.1: an item model per item, a blockstate file per block (client jar)
+  { // which minecraft: ids exist on 1.20.1: the registry names the game translates, item.minecraft.<id> and block.minecraft.<id> (client jar lang file)
     const mc = openZip(g.mc);
-    const names = (dir) => mc.names().filter((n) => n.startsWith(dir) && n.endsWith('.json') && !n.slice(dir.length).includes('/') && !/_(?:pulling_)?\d+\.json$/.test(n)).map((n) => `minecraft:${n.slice(dir.length, -5)}`).sort();
-    put('ids-1.20.1.json', { header: { source: 'Minecraft 1.20.1 client jar: assets/minecraft/models/item and assets/minecraft/blockstates', jars: [t.header[1]] }, items: names('assets/minecraft/models/item/'), blocks: names('assets/minecraft/blockstates/') });
+    const lang = JSON.parse(mc.read('assets/minecraft/lang/en_us.json').toString('utf8'));
+    const names = (prefix) => Object.keys(lang).filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes('.')).map((k) => `minecraft:${k.slice(prefix.length)}`).sort();
+    put('ids-1.20.1.json', { header: { source: 'Minecraft 1.20.1 client jar: assets/minecraft/lang/en_us.json keys item.minecraft.* and block.minecraft.*', jars: [t.header[1]] }, items: names('item.minecraft.'), blocks: names('block.minecraft.') });
   }
   put('tags-1.20.1.json', { header: { source: 'Forge 47.4.x universal jar data/forge/tags and Minecraft 1.20.1 data/minecraft/tags, resolved through nested tags', jars: t.header }, tags: t.sets });
   return files;
