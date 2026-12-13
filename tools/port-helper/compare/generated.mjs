@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { emit, parseArgs, repoRoot, reportControl, rmDir, tmpDir, upstreamView } from './lib.mjs';
-import { codeConstants, generatedCTags } from './tagsrc.mjs';
+import { codeConstants, generatedCTags, readTagMap } from './tagsrc.mjs';
 import { loadTagMap } from '../resources/resources.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -41,7 +41,7 @@ export function checkMap({ tagMap, constants, gen = generatedCTags(), consts = c
   const lines = [];
   if (!tagMap) {
     try { loadTagMap(TAGMAP); } catch (e) { return { lines: [`TAG-MAP-FORMAT ${e.message}`], total: 0, done: 0, exact: 0, ruled: 0 }; }
-    tagMap = loadJson(TAGMAP);
+    tagMap = readTagMap(TAGMAP);
   }
   constants ||= loadJson(CONSTANTS).constants;
   f121 ||= loadJson(path.join(FIX, 'tags-1.21.1.json')).tags;
@@ -150,7 +150,7 @@ export function expectedTree(up, tagMap, drops) {
   return out;
 }
 
-export function compare(dir, { subset = false, up = upstreamView(), tagMap = loadJson(TAGMAP), drops = loadJson(DROPS).drops } = {}) {
+export function compare(dir, { subset = false, up = upstreamView(), tagMap = readTagMap(TAGMAP), drops = loadJson(DROPS).drops } = {}) {
   const lines = [];
   const want = expectedTree(up, tagMap, drops);
   const have = new Set(listFiles(dir));
@@ -173,7 +173,11 @@ export function compare(dir, { subset = false, up = upstreamView(), tagMap = loa
   for (const p of have) {
     if (want.has(p)) continue;
     const m = /^data\/c\/tags\/(?:items|fluids)\/(.+)\.json$/.exec(p);
-    if (m && shipped.has(m[1])) continue;
+    if (m && shipped.has(m[1])) {
+      // port-owned content is not compared, but it must at least be a tag file with entries (an empty shipped tag matches nothing)
+      try { const j = JSON.parse(fs.readFileSync(path.join(dir, p), 'utf8')); if (!Array.isArray(j.values) || !j.values.length) lines.push(`SHIPPED-TAG-EMPTY ${p}`); } catch { lines.push(`BAD-JSON ${p}`); }
+      continue;
+    }
     if (!subset) lines.push(`EXTRA ${p}`);
   }
   if (!subset) for (const [c, n] of cw) if ((ch.get(c) || 0) !== n) lines.push(`COUNT ${c}: ${ch.get(c) || 0} of ${n}`);
@@ -196,7 +200,7 @@ function sample(up, tagMap, drops) {
 }
 
 export function plant(dir) {
-  const up = upstreamView(), tagMap = loadJson(TAGMAP), drops = loadJson(DROPS).drops;
+  const up = upstreamView(), tagMap = readTagMap(TAGMAP), drops = loadJson(DROPS).drops;
   let root, files;
   if (dir && fs.existsSync(dir) && listFiles(dir).length) {
     // a temp copy of the real output: two files are enough
@@ -213,21 +217,22 @@ export function plant(dir) {
     const rc = files.find((f) => /\/recipes?\//.test(f));
     const edit = (f, fn) => { const p = path.join(root, f); const before = fs.readFileSync(p, 'utf8'); const after = fn(before); if (after === before) throw new Error(`plant did not change ${f}`); fs.writeFileSync(p, after); return () => fs.writeFileSync(p, before); };
     let undo = edit(bs, (t) => t.replace(/"model":\s*"([^"]+)"/, '"model": "$1_planted"'));
-    if (compare(root, opts).lines.some((l) => l.includes(bs))) caught++;
+    const bsCaught = compare(root, opts).lines.some((l) => l.includes(bs));
+    if (bsCaught) caught++;
     undo();
     undo = edit(rc, (t) => t.replace(/"(item|tag)":\s*"([^"]+)"/, '"$1": "$2_planted"'));
     if (compare(root, opts).lines.some((l) => l.includes(rc))) caught++;
     undo();
-    return { clean: clean.lines.length === 0, caught };
+    return { clean: clean.lines.length === 0, caught, bsCaught };
   } finally { rmDir(root); }
 }
 
-const loadMapInputs = () => ({ tagMap: loadJson(TAGMAP), f121: loadJson(path.join(FIX, 'tags-1.21.1.json')).tags, f120: loadJson(path.join(FIX, 'tags-1.20.1.json')).tags });
+const loadMapInputs = () => ({ tagMap: readTagMap(TAGMAP), f121: loadJson(path.join(FIX, 'tags-1.21.1.json')).tags, f120: loadJson(path.join(FIX, 'tags-1.20.1.json')).tags });
 
 export function controlCases() {
   const cases = [];
   const p = plant(null);
-  cases.push(['a changed blockstate variant', p.clean && p.caught >= 1]);
+  cases.push(['a changed blockstate variant', p.clean && p.bsCaught === true]);
   const m = loadMapInputs();
   const clean = checkMap(m);
   const broken = JSON.parse(JSON.stringify(m.tagMap));
@@ -252,7 +257,7 @@ export function extraControls() {
   out.push(['a dropped 1.21-only item that is not listed', checkMap({ ...m, tagMap: noDrop }).lines.some((l) => l.startsWith('DROPPED-LIST-WRONG c:tools'))]);
   // the declared rewrites: each 1.21 shape left in the port tree is a mismatch
   const up = upstreamView();
-  const tm = loadJson(TAGMAP), drops = loadJson(DROPS).drops;
+  const tm = readTagMap(TAGMAP), drops = loadJson(DROPS).drops;
   const want = expectedTree(up, tm, drops);
   const first = (re) => [...want.keys()].find((k) => re.test(k));
   const shapes = [

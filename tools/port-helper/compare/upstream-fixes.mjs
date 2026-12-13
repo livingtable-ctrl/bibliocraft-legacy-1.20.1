@@ -200,14 +200,19 @@ export function controlCases() {
     cases.push(['an unclassified upstream commit', clean.lines.length === 0 && check(drop, ctx, { min: 3 }).lines.some((l) => l.startsWith('UNCLASSIFIED'))]);
     const noNamed = check(note, ctx, { min: 3, require: ['0000000000000000000000000000000000000000'] });
     const unsettled = check(note, ctx, { min: 3, require: [shas[1].slice(0, 7)] });
-    cases.push(['a missing named upstream SHA', noNamed.lines.some((l) => l.startsWith('NAMED-MISSING')) && unsettled.lines.some((l) => l.startsWith('NAMED-UNSETTLED'))]);
+    // a repository with no upstream/main ref fails closed (folded into this case: G2 counts exactly eleven)
+    const bare = tmpDir('t6-uf-bare');
+    let noRefs = false;
+    try {
+      runGit(['init', '-q'], { cwd: bare });
+      noRefs = check(note, { ...ctx, cwd: bare }, { min: 0 }).lines.some((l) => l.startsWith('NO-REFS'));
+    } finally { rmDir(bare); }
+    cases.push(['a missing named upstream SHA', noNamed.lines.some((l) => l.startsWith('NAMED-MISSING')) && unsettled.lines.some((l) => l.startsWith('NAMED-UNSETTLED')) && noRefs]);
     const review = `Reviewed commit: ${runGit(['rev-parse', 'HEAD'], { cwd: root }).trim()}\n`;
     const okTests = testsUnchanged(review, { cwd: root });
     fs.appendFileSync(path.join(root, 'forge/src/test/java/x/OldTest.java'), '// edited\n');
     const badTests = testsUnchanged(review, { cwd: root });
     cases.push(['an edited existing test file', okTests.lines.length === 0 && badTests.lines.some((l) => l.startsWith('EDITED'))]);
-    const missRef = check(note, { ...ctx, base: base }, { min: 0 });
-    void missRef;
     return cases;
   } finally { rmDir(root); }
 }

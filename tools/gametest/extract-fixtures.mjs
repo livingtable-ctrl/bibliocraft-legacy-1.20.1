@@ -16,7 +16,7 @@ import { git, javaList, repoRoot, tmpDir, rmDir, UPSTREAM_BASE, upstreamView } f
 import { constants, keysOf } from '../port-helper/compare/nbt-keys.mjs';
 import { statements } from '../port-helper/compare/codecs.mjs';
 import { registryFacts, configFacts, payloadFacts } from '../port-helper/compare/ids.mjs';
-import { codeConstants, generatedCTags } from '../port-helper/compare/tagsrc.mjs';
+import { codeConstants, generatedCTags, readTagMap } from '../port-helper/compare/tagsrc.mjs';
 import { openZip } from './zip.mjs';
 import { collectTags, resolveTag } from './tagdata.mjs';
 
@@ -194,7 +194,7 @@ export function build({ downloads, forgeJar, mc1201Jar }) {
   put('nbt-keys.json', { header: header(), classes: sf.nbt });
   put('codec-statements.json', { header: header(), classes: sf.codecs });
   put('registry-ids.json', { header: header(), registry: sf.registry, config: sf.config, payloads: sf.payloads });
-  const tagMap = JSON.parse(fs.readFileSync(TAGMAP, 'utf8'));
+  const tagMap = readTagMap(TAGMAP);
   const names = Object.keys(tagMap.tags).sort();
   const jars = openJars(downloads);
   const t121 = tags121(jars, names);

@@ -122,7 +122,13 @@ export function checkFile(upText, portText, refs, label) {
       if (bad) { lines.push(`BAD-MARK ${label}:${ln}: ${bad}`); ok = false; break; }
     }
     if (ok && any) marked++;
-    if (ok && !any) marked++; // a statement that only re-orders upstream lines
+    if (ok && !any) {
+      // every line exists upstream but the statement differs: lines re-ordered, merged or split. In a record codec a swap of two
+      // same-typed fields swaps the constructor arguments on decode, so it needs a mark like any other change.
+      const m = markAt(rawLines, first);
+      const bad = m === null ? 'no API-DIFF mark' : checkMark(m, refs);
+      if (bad) { lines.push(`CODEC-REORDERED ${label}:${first}: statement re-orders upstream lines (${bad})`); ok = false; } else marked++;
+    }
   }
   // a mark that names no row is a fault wherever it sits
   rawLines.forEach((l, i) => { const m = /API-DIFF\b([^\n*]*)/.exec(l); if (m) { const bad = checkMark(m[1].replace(/\*\/.*$/, '').trim(), refs); if (bad && !lines.some((x) => x.startsWith(`BAD-MARK ${label}:${i + 1}`))) lines.push(`BAD-MARK ${label}:${i + 1}: ${bad}`); } });

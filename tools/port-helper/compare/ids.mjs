@@ -74,24 +74,30 @@ export function payloadFacts(view, rels, all) {
     const m = /\b(?:TYPE|ID)\b[^;=]*=[^;]*?bcLoc\(\s*"([^"]+)"/.exec(src) || /\b(?:TYPE|ID)\b[^;=]*=[^;]*?"([a-z0-9_]+)"/.exec(src);
     if (m && rels.includes(rel)) ids.set(cls, m[1]);
   }
-  const dirs = new Map();
+  const dirs = new Map(), seen = new Map(); // seen: class -> every direction found (a second, different one is a conflict)
+  const setDir = (cls, d) => { if (!seen.has(cls)) seen.set(cls, new Set()); seen.get(cls).add(d); dirs.set(cls, d); };
   for (const rel of all) {
     const src = stripComments(view.read(rel) || '');
     for (const cls of ids.keys()) {
       for (const m of src.matchAll(new RegExp(`(\\w+)\\(\\s*${cls}\\b[^;]*?(?:\\)|,|;)`, 'g'))) {
         const word = m[1];
-        if (/toserver|to_server/i.test(word) || /^playToServer$/i.test(word)) dirs.set(cls, 'server');
-        else if (/toclient|to_client/i.test(word)) dirs.set(cls, 'client');
-        else if (/bidirectional|both/i.test(word)) dirs.set(cls, 'both');
+        if (/toserver|to_server/i.test(word) || /^playToServer$/i.test(word)) setDir(cls, 'server');
+        else if (/toclient|to_client/i.test(word)) setDir(cls, 'client');
+        else if (/bidirectional|both/i.test(word)) setDir(cls, 'both');
       }
       if (!dirs.has(cls)) {
         const m = new RegExp(`\\b${cls}\\b[^;]{0,300}?\\b(PLAY_TO_SERVER|PLAY_TO_CLIENT|TO_SERVER|TO_CLIENT|BIDIRECTIONAL)\\b`).exec(src);
-        if (m) dirs.set(cls, /SERVER/.test(m[1]) ? 'server' : /CLIENT/.test(m[1]) ? 'client' : 'both');
+        if (m) setDir(cls, /SERVER/.test(m[1]) ? 'server' : /CLIENT/.test(m[1]) ? 'client' : 'both');
+      }
+      // Forge SimpleChannel: registerMessage(id, Cls.class, enc, dec, handler) with no Optional<NetworkDirection> is bidirectional
+      if (!dirs.has(cls)) {
+        const m = new RegExp(`registerMessage\\([^;]*?\\b${cls}\\.class\\b([^;]*?)\\);`).exec(src);
+        if (m && !/NetworkDirection|Optional/.test(m[1])) setDir(cls, 'both');
       }
     }
   }
   const facts = new Set();
-  for (const [cls, id] of ids) facts.add(`${cls}:${id}:${dirs.get(cls) || 'direction-unknown'}`);
+  for (const [cls, id] of ids) facts.add(`${cls}:${id}:${(seen.get(cls)?.size || 0) > 1 ? 'direction-conflict' : dirs.get(cls) || 'direction-unknown'}`);
   return facts;
 }
 

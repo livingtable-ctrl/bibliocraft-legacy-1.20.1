@@ -108,6 +108,7 @@ export function judgePlanted(log) {
   const p = parseLog(log);
   const planted = [...p.results].filter(([k]) => /planted/i.test(k));
   const lines = [];
+  if (p.passedCount === null && !p.failedCount) lines.push('NO-SUMMARY the planted run has no summary line (a crashed run proves nothing)');
   const caught = planted.filter(([, v]) => v === 'FAILED');
   if (planted.length !== 2) lines.push(`PLANTED-COUNT ${planted.length} planted tests reported, 2 expected`);
   for (const [k, v] of planted) if (v !== 'FAILED') lines.push(`PLANTED-PASSED ${k} passed although its fault was planted`);
@@ -126,13 +127,14 @@ function controlCases() {
     const res = (st) => `${[...st].map(([n, v]) => `GAMETEST-RESULT ${v} ${n}`).join('\n')}\n`;
     const good = res([['alpha', 'PASSED'], ['beta', 'PASSED'], ['gamma', 'PASSED']]) + 'All 3 required tests passed :)\n';
     const cov = '## 1. x\n- `alpha`: a\n- `beta`, `gamma`: b\n\n## 6. y\n- `xp_fluid_from_other_mod`: z\n';
-    const clean = judge(good, declared).lines.length === 0 && judgeCoverage(cov, declared, ['alpha', 'beta', 'gamma']).lines.length === 0;
+    const failedLog = res([['alpha', 'PASSED'], ['beta', 'FAILED'], ['gamma', 'PASSED']]) + '1 required tests failed :(\n';
+    const clean = judge(good, declared).lines.length === 0 && judge(failedLog, declared).lines.length > 0 && judgeCoverage(cov, declared, ['alpha', 'beta', 'gamma']).lines.length === 0;
     const oneFailed = judge(res([['alpha', 'PASSED'], ['beta', 'FAILED'], ['gamma', 'PASSED']]) + '1 required tests failed :(\n', declared).lines.length > 0;
     const fewer = judge(res([['alpha', 'PASSED'], ['beta', 'PASSED']]) + 'All 2 required tests passed :)\n', declared).lines.length > 0;
     const covMissing = judgeCoverage(`${cov.replace('## 6.', '- `delta`: q\n\n## 6.')}`, declared, ['alpha', 'beta', 'gamma']).lines.some((l) => l.startsWith('COVERAGE-MISSING delta'));
     const plantedLog = res([['planted_one', 'PASSED'], ['planted_two', 'PASSED'], ['alpha', 'PASSED']]);
-    const plantedOk = judgePlanted(res([['planted_one', 'FAILED'], ['planted_two', 'FAILED'], ['alpha', 'PASSED']])).lines.length === 0;
-    const plantedPass = judgePlanted(plantedLog).lines.length > 0;
+    const plantedOk = judgePlanted(`${res([['planted_one', 'FAILED'], ['planted_two', 'FAILED'], ['alpha', 'PASSED']])}2 required tests failed :(\n`).lines.length === 0;
+    const plantedPass = judgePlanted(plantedLog).lines.length > 0 && judgePlanted(res([['planted_one', 'FAILED'], ['planted_two', 'FAILED']])).lines.length > 0;
     return [['one failed test is refused (and the clean log is accepted)', clean && oneFailed], ['fewer tests run than declared is refused', fewer], ['a COVERAGE.md name with no test is refused', covMissing], ['a planted-fault run that passes is refused (and a failing one accepted)', plantedOk && plantedPass]];
   } finally { rmDir(dir); }
 }
@@ -162,12 +164,15 @@ function main() {
   }
   const j = judge(log, declared);
   if (val('coverage')) {
+    if (j.lines.length) return emit(j.lines, false);
     const r = judgeCoverage(fs.readFileSync(path.resolve(repoRoot, val('coverage')), 'utf8'), declared, j.passed);
     if (r.lines.length === 0) { console.log(`COVERAGE OK ${r.n}/${r.total}`); return 0; }
     return emit(r.lines, false);
   }
+  const lastRun = path.join(repoRoot, 'build', 'gametest-last-run.json');
   fs.mkdirSync(path.join(repoRoot, 'build'), { recursive: true });
-  fs.writeFileSync(path.join(repoRoot, 'build', 'gametest-last-run.json'), `${JSON.stringify({ passed: j.passed.sort() }, null, 2)}\n`);
+  if (j.lines.length) fs.rmSync(lastRun, { force: true }); // a failed run leaves no last passed run behind
+  else fs.writeFileSync(lastRun, `${JSON.stringify({ passed: j.passed.sort() }, null, 2)}\n`);
   if (j.lines.length === 0) { console.log(`GAMETESTS OK ${j.passed.length} passed 0 failed`); return 0; }
   return emit(j.lines, false);
 }

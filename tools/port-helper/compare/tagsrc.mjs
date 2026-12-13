@@ -25,3 +25,14 @@ export function codeConstants() {
 
 export const UPSTREAM = UPSTREAM_BASE;
 void path;
+
+// tag-map.json read the way T4's loadTagMap reads it: a string entry is a target, a top-level portShipped list is port-shipped tags.
+// Everything downstream sees only { target } or { portShipped: true } objects (plus the extra fields of an object entry).
+import fs from 'node:fs';
+export function readTagMap(file) {
+  const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const tags = {};
+  for (const [k, v] of Object.entries(j.tags || {})) tags[k] = typeof v === 'string' ? { target: v } : v;
+  for (const k of j.portShipped || []) tags[k] = { portShipped: true };
+  return { tags };
+}
