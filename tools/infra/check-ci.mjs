@@ -4,7 +4,7 @@
 // This is NOT a YAML parser: it accepts a canonical subset and refuses every other line (fail closed), so a layout a real YAML parser would read
 // differently cannot hide a switched-off job or step. The workflow text is first reduced to printable ASCII plus LF (CRLF is normalised); outside
 // block scalars (run: |) every line is a whole-line comment, \`key:\` or \`key: value\` or \`- value\` with even indentation and exactly one space after
-// the dash, and a value never starts with ! & * ? " ' { [ % @ or a backtick (except the on: list). Every refusal is one line marked \`// cond:<name>\`;
+// the dash, and a value never starts with ! & * ? " ' { [ % @ or a backtick, nor a dash followed by a space, nor a lone dash (except the on: list). Every refusal is one line marked \`// cond:<name>\`;
 // --control plants each of them and tools/infra/mutation-sweep.mjs removes them one at a time (each mutant must make the control fail).
 // Every required step (build, GameTests, result check, the three Node-check steps) is also refused if its command lines have a `||` anywhere, end in
 // `exit 0` (with or without `;` or a comment) or a lone `exit`, or turn errexit off (`set +e`, `set +ex`, `set +o errexit`), and any pipe in them needs pipefail.
