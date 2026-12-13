@@ -1,5 +1,5 @@
 // The 68 measured 1.21 patterns of port/API-DELTA.md. The regexes are COPIES of port/tools/measure-delta.mjs (T1's generator); `--compare` fails if one drifts.
-// scan=true: the residue scan fails on it (the identifier cannot occur in correct 1.20.1 code). scan=false: it still counts for --compare, with the reason it is not scanned.
+// scan=true: the residue scan fails on it (the identifier does not occur in correct 1.20.1 code, except the known false positives C4 `ComponentPath#component()` and L9 `Structure.simpleCodec(`, which are loud and listed in legality.md). scan=false: it still counts for --compare, with the reason it is not scanned.
 // Legality evidence for each reason: port/notes/T3/legality.md.
 export const PATTERNS = [
   { id: "C1", rule: "K2", what: "stack component calls `.get/set/has/remove/getOrDefault/update(<type>`", re: /\.(get|set|has|remove|getOrDefault|update)\(\s*(BCDataComponents|DataComponents)\./g, scan: false, reason: "in.get(DataComponents.X) is legal through Seam Kit ComponentReader/ComponentWriter" },

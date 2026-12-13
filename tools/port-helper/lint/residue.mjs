@@ -153,7 +153,7 @@ const SAMPLES = {
   D1: ['var v = r.getOrThrow();', 'var c = Codec.string(1, 2);', 'var c = Codec.sizeLimitedListOf(3);', 'var c = codec.listOf(3);'],
 };
 
-// Legal 1.20.1 / Forge 47 / Seam Kit near-misses of the narrowed rows: none of them may be flagged.
+// Legal 1.20.1 / Forge 47 / Seam Kit near-misses of the narrowed rows (none may be flagged), plus the 1.21 argument forms R5-19 leaves to javac (pinned as not flagged).
 const CLEAN = `package x;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.registries.DeferredRegister;
@@ -190,7 +190,7 @@ class Clean implements RecipeHolder {
 // The public methods of EnchantmentHelper in the 1.20.1 jar (javap): a call to any of them is legal and must not be flagged by row E2.
 const EH_LEGAL = 'getTagEnchantmentLevel deserializeEnchantments doPostDamageEffects doPostHurtEffects enchantItem filterCompatibleEnchantments getAvailableEnchantmentResults getBlockEfficiency getDamageBonus getDamageProtection getDepthStrider getEnchantmentCost getEnchantmentId getEnchantmentLevel getEnchantments getFireAspect getFishingLuckBonus getFishingSpeedBonus getItemEnchantmentLevel getKnockbackBonus getLoyalty getMobLooting getRandomItemWith getRespiration getRiptide getSneakingSpeedBonus getSweepingDamageRatio hasAquaAffinity hasBindingCurse hasChanneling hasFrostWalker hasSilkTouch hasSoulSpeed hasVanishingCurse isEnchantmentCompatible runIterationOnInventory runIterationOnItem selectEnchantment setEnchantmentLevel setEnchantments storeEnchantment'.split(' ');
 
-// Upstream files whose measured match of a scanned row is legal 1.20.1 / Seam Kit code, per row: file -> reason. Empty when no such file exists.
+// Upstream files with a measured match of a scanned row that the scan does not flag, per row: file -> reason. Either the match is legal 1.20.1 / Seam Kit code, or it is a 1.21 argument form left to javac (R5-19: L6, T5 entries).
 const LEGAL_UPSTREAM = {
   G1: { reason: 'the matches are the mod\'s own FormattedTextArea#setColor and a JEI builder setColor, legal in 1.20.1', files: ['main:client/jei/PrintingTableRecipeCategory.java', 'main:client/screen/BigBookScreen.java', 'main:client/screen/FancySignScreen.java'] },
   L2: { reason: 'the matches are the mod\'s own *DeferredHolder classes, which the port keeps (T8); a Neo DeferredHolder/Block/Item or DeferredRegister.Blocks form is flagged', files: ['main:client/jei/BCJeiPlugin.java', 'main:content/seat/SeatBackItem.java', 'main:util/block/ColoredWoodTypeBlockItem.java', 'main:util/block/WoodTypeBlockItem.java'] },
@@ -226,6 +226,7 @@ function control() {
     for (const [, , name, line] of planted) fs.writeFileSync(path.join(dir, `${name}.java`), `class Plant {\n  void g() {\n${line}\n  }\n}\n`);
     const out = run([dir]);
     for (const [label, id, name] of planted) cases.push([`${label} is flagged`, out.stdout.split('\n').some((l) => l.includes(`${name}.java:`) && l.includes(`: AD-${id} `))]);
+    cases.push(['a planted hit is reported at its exact line (the third line of the file)', out.stdout.split('\n').filter((l) => /\.java:\d+: AD-/.test(l)).every((l) => /\.java:3: AD-/.test(l))]);
     cases.push(['the run over the planted files exits 1', out.status === 1]);
     const cf = path.join(root, 'clean', 'Clean.java');
     fs.writeFileSync(cf, CLEAN);
