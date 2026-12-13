@@ -12,12 +12,12 @@ Scope: A Node script that renames singular datapack folders to 1.20.1's plural o
 - [x] G1: its dry run over the upstream generated data (git 52b2346) lists exactly the folder moves and `neoforge:` key files that port/API-DELTA.md measured (singularFolderFiles, neoforgeKeyFiles)
   CHECK: node tools/port-helper/resources/resources.mjs --dry-run --upstream 52b2346 --compare port/API-DELTA.md
   EXPECT: DRY RUN MATCHES API-DELTA
-  EVIDENCE: automatic-evidence=v1; definition-sha256=320e567c2baef2f170384e74ecb81688a7dd60a8e6d8af88b0858e9ec893b9ff; exit=0; EXPECT=matched; output-sha256=1a8560e93169c48e2bd166d99265ffeef209ab59da57588c5e6b3b94f83ae247; output-bytes=3303; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
+  EVIDENCE: automatic-evidence=v1; definition-sha256=320e567c2baef2f170384e74ecb81688a7dd60a8e6d8af88b0858e9ec893b9ff; exit=0; EXPECT=matched; output-sha256=0009e7adff0d47b99481727fbcc54737969a216e86e3ed6880b9f27d3b1d57b3; output-bytes=3403; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
 - [x] G2: planted faults: `--check --tag-map <fixture map>` fails on a temp tree holding one singular folder, one `neoforge:` key, one `minecraft:copy_components`, one `#c:` tag that the map sends to `forge:`, and one `c:` tag that is in neither the map nor its port-shipped list; it passes on the converted tree, where a `c:` tag on the port-shipped list (Q10) and `tags/enchantment` stay
   CHECK: node tools/port-helper/resources/resources.mjs --control
   EXPECT: CONTROL OK 5/5
-  EVIDENCE: automatic-evidence=v1; definition-sha256=b2e0b0b8a2466afcdf7ead3391deded571c5325d0a8de2e56293e255807a8ed7; exit=0; EXPECT=matched; output-sha256=dfa916570809ba82b0ef654765c3b7d458b2f2b6ac3e6083f5f0ced62eb023e6; output-bytes=915; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
+  EVIDENCE: automatic-evidence=v1; definition-sha256=b2e0b0b8a2466afcdf7ead3391deded571c5325d0a8de2e56293e255807a8ed7; exit=0; EXPECT=matched; output-sha256=32ff643ccde0d25b2b0cce7c0b8497a37887ca1defce1bc9a80f188f9b1a354c; output-bytes=1439; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
 - [ ] G3: port/timelog/T4.md logs every work session of this task by rule id, minutes, sites and who did the edit
   CHECK: node tools/port-helper/timelog/timelog.mjs check --task T4
