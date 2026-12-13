@@ -2,7 +2,7 @@
 
 OWNS: tools/port-helper/lint/**, port/tasks/T3-override-lint/**, port/timelog/T3.md, port/notes/T3/**
 
-Scope: Two Node checks used by every porting task and by CI: `silent-override.mjs` fails on any method with a 1.21 signature (API-DELTA rows AD-S2, AD-S3, AD-I1, AD-C5, AD-O1 to AD-O6, AD-T2) that 1.20.1 would compile as a new, never-called method; `residue.mjs` fails on any 1.21-only identifier from API-DELTA.md left in the given files. Stage B, wave 1. Needs: T1; T5 for the TIMELOG gate. Model Sonnet / medium (R1), tier mechanical, 0.4 pd, claims: none (Node only). Run from the port repository root: `node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-check.mjs" --cwd . port/tasks/T3-override-lint/GATES.md`; a Gradle gate runs only while the claim file names this chat (R8). Gate text is the coordinator's (R18).
+Scope: Two Node checks used by every porting task and by CI: `silent-override.mjs` fails on any method with a 1.21 signature (API-DELTA rows AD-S2, AD-S3, AD-I1, AD-C5, AD-O1 to AD-O6, AD-T2, and AD-G3, AD-G4, AD-G8 by ruling R5-1) that 1.20.1 would compile as a new, never-called method; `residue.mjs` fails on any 1.21-only identifier from API-DELTA.md left in the given files. Stage B, wave 1. Needs: T1; T5 for the TIMELOG gate. Model Sonnet / medium (R1), tier mechanical, 0.4 pd, claims: none (Node only). Run from the port repository root: `node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-check.mjs" --cwd . port/tasks/T3-override-lint/GATES.md`; a Gradle gate runs only while the claim file names this chat (R8). Gate text is the coordinator's (R18).
 
 - [x] G0: this ledger states outcomes that can fail
   CHECK: node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-lint.mjs" port/tasks/T3-override-lint/GATES.md
