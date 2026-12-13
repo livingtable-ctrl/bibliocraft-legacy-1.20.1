@@ -2,31 +2,31 @@
 
 OWNS: forge/src/**, port/tasks/T7-helper-sweep/**, port/timelog/T7.md, port/notes/T7/**
 
-Scope: Run the rewrite script (`--apply`) over `forge/src/**` and the resource script over the 310 hand-made resource files; change nothing else. Record a baseline of javac errors per file for the porting waves, and time every rule in `port/timelog/T7.md`. Stage B, wave 2. Needs: T1-T6. Model Sonnet / medium (R1), tier mechanical, 0.75 pd, claims: gradle. Run from the port repository root: `node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-check.mjs" --cwd . port/tasks/T7-helper-sweep/GATES.md`; a Gradle gate runs only while the claim file names this chat (R8). Gate text is the coordinator's (R18).
+Scope: Run the rewrite script (`--apply`) over `forge/src/**` and the resource check over the hand-made resource folder (312 files; the datagen output in forge/src/main/generated is T16's and is not touched, ruling R5-23); change nothing else. Record a baseline of javac errors per file for the porting waves, and time every rule in `port/timelog/T7.md`. Stage B, wave 2. Needs: T1-T6. Model Sonnet / medium (R1), tier mechanical, 0.75 pd, claims: gradle. Run from the port repository root: `node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-check.mjs" --cwd . port/tasks/T7-helper-sweep/GATES.md`; a Gradle gate runs only while the claim file names this chat (R8). Gate text is the coordinator's (R18).
 
 - [ ] G0: this ledger states outcomes that can fail
   CHECK: node "%USERPROFILE%/.claude/skills/unlazy/scripts/gate-lint.mjs" port/tasks/T7-helper-sweep/GATES.md
   EXPECT: LINT OK
   EVIDENCE: pending
 
-- [ ] G1: no Seam-Kit-covered 1.21 import or K3/K4 constant is left anywhere in forge/src
-  CHECK: node tools/port-helper/rewrite/rewrite.mjs --verify forge/src
-  EXPECT: REWRITE CLEAN
+- [ ] G1: no Seam-Kit-covered 1.21 import or K3/K4 constant is left anywhere in forge/src: the rewrite script finds nothing left to change (exit 0; it exits 1 when a change is pending, planted in the audit control)
+  CHECK: node tools/port-helper/rewrite/rewrite.mjs forge/src --check
+  EXPECT: /DRY RUN \(nothing written; --apply writes\): 0\/\d+ files changed; K1 0, K3 0, K4 0/
   EVIDENCE: pending
 
-- [ ] G2: the hand-made resources have no singular datapack folder and no `neoforge:` key left
-  CHECK: node tools/port-helper/resources/resources.mjs --check forge/src/main/resources --tag-map tools/port-helper/compare/tag-map.json
-  EXPECT: RESOURCES CLEAN
+- [ ] G2: the hand-made resources (forge/src/main/resources, 312 files, no data/ folder: the datapack JSON is forge/src/main/generated, which T16 regenerates and judges) have META-INF/mods.toml and no neoforge.mods.toml, no `neoforge:` key in any text file, no singular datapack folder, and the check never passes on an empty folder (planted in the audit control; on forge/src/main/generated the same check refuses 4026 times)
+  CHECK: node port/tasks/T7-helper-sweep/audit.mjs --resources forge/src/main/resources
+  EXPECT: /RESOURCES OK \d{3,} files, \d+ text files read/
   EVIDENCE: pending
 
-- [ ] G3: the sweep changed only import lines, K3/K4 constants and resource paths/keys: every changed line against 52b2346 is one of those
-  CHECK: node tools/port-helper/rewrite/rewrite.mjs --audit 52b2346
-  EXPECT: AUDIT OK
+- [ ] G3: the sweep changed only what the port helper's rules change: every changed line of forge/src against 52b2346 is an import line or K3/K4 constant that tools/port-helper/rewrite/engine.mjs itself produces on the upstream text, and no resource, added file or deleted file differs (T1's replaced files and its two added files excepted)
+  CHECK: node port/tasks/T7-helper-sweep/audit.mjs 52b2346
+  EXPECT: /AUDIT OK \d+ files, \d+ Java files changed, \d+ changed lines, every one produced by the rules/
   EVIDENCE: pending
 
-- [ ] G4: planted fault: the audit fails on a temp copy where one non-import line was also changed
-  CHECK: node tools/port-helper/rewrite/rewrite.mjs --audit 52b2346 --control
-  EXPECT: CONTROL OK audit
+- [ ] G4: planted faults: the audit control fails on one changed non-import line, one added line, an added file, a changed resource line, a deleted file, an unknown revision, and the G1 and G2 checks fail on a pending K4 constant, an empty resource folder, a missing mods.toml, a neoforge.mods.toml, a singular datapack folder and a `neoforge:` key (13 cases); the mutation sweep removes each of the 9 marked conditions and every mutant must make the control fail
+  CHECK: node port/tasks/T7-helper-sweep/audit.mjs --control && node tools/infra/mutation-sweep.mjs port/tasks/T7-helper-sweep/audit.mjs --expect 9
+  EXPECT: /CONTROL OK audit 13\/13[\s\S]*MUTATION SWEEP OK 9\/9 mutants caught/
   EVIDENCE: pending
 
 - [ ] G5: a baseline of javac errors per file, in every source set (main, api, data and test, each compile task really ran), is recorded in port/notes/T7/baseline-errors.txt from a real compile run
