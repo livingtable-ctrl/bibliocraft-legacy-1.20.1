@@ -31,8 +31,10 @@ export function reportRules(text) {
   const ids = [];
   for (const line of t.slice(at).split('\n').slice(1)) {
     if (!line.startsWith('|')) { if (ids.length) break; else continue; }
-    const m = /^\|\s*([A-Z]+\d+)\s*\|/.exec(line);
-    if (m) ids.push(m[1]);
+    const cell = /^\|([^|]*)\|/.exec(line)?.[1].trim();
+    if (cell === undefined || cell === 'ID' || /^:?-+:?$/.test(cell)) continue;
+    if (!/^[A-Z]+\d+$/.test(cell)) { ids.push(`BAD-ROW:${cell}`); continue; }
+    ids.push(cell);
   }
   return ids;
 }
@@ -71,7 +73,10 @@ export function checkTask(root, task) {
   else if (head[1] !== task) errors.push(`line 1 names ${head[1]}, the file is ${task}`);
   const entries = [];
   lines.forEach((line, i) => {
-    if (!line.startsWith('- ')) return;
+    if (!line.startsWith('- ')) {
+      if (/^\s*([-*+]|\d+[.)])(\s|$)/.test(line) || /\d{4}-\d{2}-\d{2}\s*\|/.test(line)) errors.push(`line ${i + 1}: looks like a session line but does not start with "- " (it would be skipped)`);
+      return;
+    }
     const r = parseLine(line.replace(/\s+$/, ''));
     if (r.error) errors.push(`line ${i + 1}: ${r.error}`); else entries.push(r);
   });
@@ -79,10 +84,11 @@ export function checkTask(root, task) {
   return { errors, entries };
 }
 
+const key = (t) => (t.startsWith('?') ? Infinity : taskNum(t));
 function listTasks(root) {
   const dir = path.join(root, 'port', 'timelog');
   if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).map((n) => /^(T[1-9]\d*)\.md$/.exec(n)?.[1]).filter(Boolean).sort((a, b) => taskNum(a) - taskNum(b));
+  return fs.readdirSync(dir).map((n) => /^(T[1-9]\d*)\.md$/.exec(n)?.[1] ?? `?${n}`).sort((a, b) => key(a) - key(b) || (a < b ? -1 : 1));
 }
 
 // Deterministic: sorted by catalogue order and task number, no dates of the build, LF only.
@@ -92,6 +98,7 @@ export function buildAggregate(root) {
   const byTask = [];
   const errors = [];
   for (const task of tasks) {
+    if (task.startsWith('?')) { errors.push(`port/timelog/${task.slice(1)} is not named T<n>.md, so it would be left out`); continue; }
     const { errors: e, entries } = checkTask(root, task);
     errors.push(...e.map((x) => `${task}: ${x}`));
     let minutes = 0;
@@ -172,19 +179,38 @@ function control() {
     fs.mkdirSync(path.join(root, 'port', 'timelog'), { recursive: true });
     const put = (task, body) => fs.writeFileSync(path.join(root, 'port', 'timelog', `${task}.md`), `# Time log ${task}\n\n${body}\n`);
     const good = '- 2026-12-12 | K1 | 30 | 12 files | helper';
-    put('T9', good);
-    const base = checkTask(root, 'T9');
-    const has = (r, s) => r.errors.some((e) => e.includes(s));
-    put('T9', '- 2026-12-12 | K99 | 30 | 12 files | helper');
-    const unknown = checkTask(root, 'T9');
-    put('T9', '- 2026-12-12 | K1 | 12 files | helper');
-    const noMin = checkTask(root, 'T9');
-    put('T8', good);
+    const has = (r, m) => r.errors.some((e) => e.includes(m));
+    const tryLine = (line) => { put('T9', line); return checkTask(root, 'T9'); };
+    const bad = (line, m) => has(tryLine(line), m);
+    const GOOD = '2026-12-12 | K1 | 30 | 12 files | helper';
+    const goodOk = !tryLine('- ' + GOOD).errors.length;
+    put('T8', '- ' + GOOD);
     const noTask = checkTask(root, 'T8');
+    fs.rmSync(path.join(root, 'port', 'timelog', 'T8.md'));
+    put('T9', '- ' + GOOD);
+    fs.writeFileSync(path.join(root, 'port', 'timelog', 't7.md'), '# Time log T7\n- ' + GOOD + '\n');
+    const stray = buildAggregate(root);
+    fs.rmSync(path.join(root, 'port', 'timelog', 't7.md'));
+    const report = (rows) => reportRules('<!-- rule-catalogue -->\n| ID | x |\n|---|---|\n' + rows);
+    const list = [
+      ['unknown rule id K99', bad('- 2026-12-12 | K99 | 30 | 12 files | helper', 'is not a rule id')],
+      ['catalogue row **V13**', report('| K1 | a |\n| **V13** | b |\n').some((x) => x.startsWith('BAD-ROW'))],
+      ['no minutes field', bad('- 2026-12-12 | K1 | 12 files | helper', 'not "- <date>')],
+      ['minutes 30min', bad('- 2026-12-12 | K1 | 30min | 12 files | helper', 'is not a whole number')],
+      ['minutes 0', bad('- 2026-12-12 | K1 | 0 | 12 files | helper', 'is not a whole number')],
+      ['list item with *', bad('* ' + GOOD, 'would be skipped')],
+      ['indented list item', bad('  - ' + GOOD, 'would be skipped')],
+      ['numbered list item', bad('1. ' + GOOD, 'would be skipped')],
+      ['task T8 has no ledger folder', has(noTask, 'does not exist')],
+      ['file t7.md in timelog folder', stray.errors.some((e) => e.includes('t7.md'))],
+    ];
+    const grp = (names) => list.filter(([n]) => names.includes(n));
+    const all = (names) => grp(names).length === names.length && grp(names).every(([, ok]) => ok);
+    for (const [n, ok] of list) console.log(`  ${ok ? 'caught' : 'MISSED'} ${n}`);
     const cases = [
-      ['an unknown rule id (K99) is refused (and a good line passes)', !base.errors.length && has(unknown, 'is not a rule id')],
-      ['a line without minutes is refused', has(noMin, 'not "- <date>')],
-      ['a task that does not exist (T8) is refused', has(noTask, 'does not exist')],
+      ['unknown rule ids (a task line, a catalogue row) are refused, and a good line passes', goodOk && all(['unknown rule id K99', 'catalogue row **V13**'])],
+      ['a line without minutes, with bad minutes, or written as a list item is refused', all(['no minutes field', 'minutes 30min', 'minutes 0', 'list item with *', 'indented list item', 'numbered list item'])],
+      ['a task that does not exist, and a mis-named log file, are refused', all(['task T8 has no ledger folder', 'file t7.md in timelog folder'])],
     ];
     let pass = 0;
     for (const [name, ok] of cases) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`); if (ok) pass++; }
