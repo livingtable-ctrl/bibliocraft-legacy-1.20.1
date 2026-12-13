@@ -1,7 +1,8 @@
-Reviewed commit: 95fe4974
+Reviewed commit: d0ccb797
 Reviewer: Opus advisor, two rounds: a full design review, then a scoped check of the polish round
 Verdict: LOW-ONLY
 Info: Excluded from the golden comparison by design: the K2 Components, K7 Payloads and K8 SeamImplicitComponents imports (printed with their count).
+Info: After the scoped check came the fixes of its findings and a header comment that lists the selftest cases; the fixes were verified by the gate runs and new selftest cases, not by a third review.
 Info: An import name with whitespace or a comment inside it is skipped with a warning; a non-UTF-8 file is left alone; both need unusual input.
 Info: The error scrubber does not catch Git Bash style paths, lowercase drive letters or short 8.3 paths; only an unusual error text could carry one.
 Info: A qualifier with a space after its dot is both rewritten and reported; that needs deliberately odd spacing.
