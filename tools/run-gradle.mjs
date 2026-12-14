@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -183,15 +184,21 @@ async function run(opts) {
       killTree(child.pid);
     }
   }, 5000);
+  // The log gets whole lines only, one stream at a time: a partial stderr line (javac's caret line) must never be glued onto the next
+  // "> Task ..." line of stdout, because owned-errors reads the task label at the start of a line.
+  const outLines = lineWriter(log);
+  const errLines = lineWriter(log);
   child.stdout.on('data', (d) => {
     if (!quiet) process.stdout.write(d); // cond:quiet-out
-    log.write(d);
+    outLines.data(d);
   });
   child.stderr.on('data', (d) => {
     if (!quiet) process.stderr.write(d); // cond:quiet-err
-    log.write(d);
+    errLines.data(d);
   });
   const code = await new Promise((resolve) => child.on('close', resolve));
+  outLines.end();
+  errLines.end();
   clearInterval(watch);
   peak = Math.max(peak, 0);
   log.end();
@@ -199,6 +206,24 @@ async function run(opts) {
   if (killed) return 5;
   if (allowFail && code !== null) return 0; // --allow-fail: a Gradle failure (such as javac errors) is the expected result; refusals and a watchdog kill still fail
   return code ?? 1; // a child ended by a signal has no exit code: that is a failure
+}
+
+// buffers one stream and writes only complete lines to the sink; end() writes a last unterminated line with a newline
+function lineWriter(sink) {
+  const decoder = new StringDecoder('utf8');
+  let rest = '';
+  return {
+    data(d) {
+      rest += decoder.write(d);
+      const i = rest.lastIndexOf('\n');
+      if (i >= 0) { sink.write(rest.slice(0, i + 1)); rest = rest.slice(i + 1); } // cond:whole-lines
+    },
+    end() {
+      rest += decoder.end();
+      if (rest) sink.write(rest + '\n');
+      rest = '';
+    },
+  };
 }
 
 function parse(argv) {
@@ -288,10 +313,20 @@ function controlClaimRam() {
     const quiet = cliRun(stub, claims, 30000, ['--quiet']);
     const quietLog = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : '';
     rec('--quiet keeps Gradle\'s stdout and stderr out of run-gradle\'s own output while the log file still holds both, the summary line `run-gradle: exit 0, peak ..., log ...` is printed and the exit code is unchanged; without it the output is echoed', loud.text.includes('STUB-RAN') && loud.text.includes('STUB-ERR') && quiet.status === loud.status && !quiet.text.includes('STUB-RAN') && !quiet.text.includes('STUB-ERR') && /run-gradle: exit 0, peak process-tree RSS \d+ MB, log /.test(quiet.text) && quietLog.includes('STUB-RAN') && quietLog.includes('STUB-ERR'));
+    // whole lines in the log: a stub writes a partial stderr line, then (a later chunk) a stdout "> Task" line, then the rest of the stderr line;
+    // the label must start its own line and the partial line must come out joined, never split by the other stream
+    const js = path.join(dir, 'chunky.cjs');
+    fs.writeFileSync(js, "process.stderr.write('error: partial');setTimeout(()=>{process.stdout.write('> Task :forge:compileJava\\n');setTimeout(()=>process.stderr.write(' rest\\n'),200);},300);");
+    const chunky = path.join(dir, process.platform === 'win32' ? 'chunky-gradle.cmd' : 'chunky-gradle.sh');
+    if (process.platform === 'win32') fs.writeFileSync(chunky, `@echo off\r\n"${process.execPath}" "${js}"\r\n`);
+    else { fs.writeFileSync(chunky, `#!/bin/sh\n"${process.execPath}" "${js}"\n`); fs.chmodSync(chunky, 0o755); }
+    cliRun(chunky, claims, 30000);
+    const chunkyLog = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8').replace(/\r\n/g, '\n') : '';
+    rec('the log holds whole lines only: a partial stderr line followed by a stdout "> Task" line leaves the label at the start of its own line and the stderr line unbroken', /(^|\n)> Task :forge:compileJava\n/.test(chunkyLog) && /(^|\n)error: partial rest\n/.test(chunkyLog));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(logPath, { force: true }); }
   for (const r of results) console.log(r);
-  console.log(pass === 5 ? 'CONTROL OK run-gradle 5/5' : `CONTROL FAILED run-gradle ${pass}/5`);
-  return pass === 5 ? 0 : 1;
+  console.log(pass === 6 ? 'CONTROL OK run-gradle 6/6' : `CONTROL FAILED run-gradle ${pass}/6`);
+  return pass === 6 ? 0 : 1;
 }
 
 async function controlRelease() {
