@@ -47,7 +47,7 @@ function control() {
 // The round-fix controls that G2's eleven do not count, plus every declared-rewrite control of generated.mjs: one gate, one count.
 async function extra() {
   const gt = await import('../../gametest/check-gametests.mjs');
-  const cases = [...gen.allControlCases(), codecs.reorderCase(), ids.conflictCase(), gt.coverageFailedCase()];
+  const cases = [...gen.allControlCases(), codecs.reorderCase(), ids.conflictCase(), gt.coverageFailedCase(), ...codecs.vanishedCases(), ...ids.derivedAndAbsentCases()];
   let pass = 0;
   for (const [n, ok] of cases) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${n}`); if (ok) pass++; }
   console.log(pass === cases.length ? `CONTROL OK extra ${pass}/${cases.length}` : `CONTROL FAILED extra ${pass}/${cases.length}`);
