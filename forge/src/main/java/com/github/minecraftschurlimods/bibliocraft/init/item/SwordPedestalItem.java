@@ -1,6 +1,9 @@
 package com.github.minecraftschurlimods.bibliocraft.init.item;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraftforge.event.entity.player.ItemTooltipEvent;
+import org.jetbrains.annotations.ApiStatus;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.DyeableLeatherItem;
@@ -35,13 +38,33 @@ public class SwordPedestalItem extends BlockItem implements DyeableLeatherItem {
 
     /**
      * The text of the advanced tooltip's colour line for an undyed pedestal. 1.21.1 dye colours carry an opaque alpha byte, so the line reads
-     * {@code #FF5E7C16} there (ruling R5-37); dyed pedestals show 1.20.1's own line.
+     * {@code #FF5E7C16} there (ruling R5-37), and for a dyed pedestal too (ruling R5-43; {@link #onTooltip} rewrites vanilla's {@code #RRGGBB} line).
      *
      * @param rgb The colour as a plain RGB int.
      * @return The colour as {@code #AARRGGBB} with an opaque alpha.
      */
     public static String colorText(int rgb) {
         return String.format(java.util.Locale.ROOT, "#%08X", 0xFF000000 | rgb);
+    }
+
+    /**
+     * API-DIFF AD-G10: vanilla 1.20.1 prints a dyed stack's advanced colour line as {@code #RRGGBB}; 1.21.1 prints {@code #AARRGGBB}. Replaces that line (client side only: the event never fires on a server).
+     */
+    @ApiStatus.Internal
+    public static void onTooltip(ItemTooltipEvent event) {
+        ItemStack stack = event.getItemStack();
+        if (!(stack.getItem() instanceof SwordPedestalItem item) || !event.getFlags().isAdvanced()) return;
+        var display = stack.getTagElement(TAG_DISPLAY);
+        if (display == null || !display.contains(TAG_COLOR, 99)) return;
+        String vanilla = String.format(java.util.Locale.ROOT, "#%06X", display.getInt(TAG_COLOR));
+        List<Component> tooltip = event.getToolTip();
+        for (int i = 0; i < tooltip.size(); i++) {
+            if (tooltip.get(i).getContents() instanceof TranslatableContents contents && contents.getKey().equals("item.color")
+                    && contents.getArgs().length == 1 && vanilla.equals(contents.getArgs()[0])) {
+                tooltip.set(i, Component.translatable("item.color", colorText(item.getColor(stack))).withStyle(net.minecraft.ChatFormatting.GRAY));
+                return;
+            }
+        }
     }
 
     @Override

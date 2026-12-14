@@ -124,12 +124,27 @@ function diff(label, a, b, lines, port) {
   for (const x of b) if (!a.has(x)) lines.push(`${label} UNEXPECTED ${x}`);
 }
 
-export function check(up, port, rels, kinds) {
+// A port-only owned file (no upstream twin) holds no upstream fact, so any registration in it is an id the original does not have: one UNEXPECTED fact per register call.
+export function portOnlyRegistryFacts(view, rels) {
+  const facts = new Set();
+  for (const rel of rels) {
+    const text = view.read(rel);
+    if (text === null) continue;
+    const n = [...maskJava(stripComments(text)).matchAll(/\bBCRegistries\s*\.\s*[A-Z][A-Z0-9_]*\s*\.\s*register\w*\s*\(/g)].length;
+    if (n > 0) facts.add(`${path.basename(rel, '.java')}:port-only registration x${n}`);
+  }
+  return facts;
+}
+
+export function check(up, port, rels, kinds, portOnly = []) {
   const lines = [];
   const upAll = javaList(up), portAll = javaList(port);
   const portRels = rels.filter((r) => port.read(r) !== null);
   const upScoped = rels;
-  if (kinds.registry) diff('registry', registryFacts(up, upScoped), registryFacts(port, portRels), lines, port);
+  if (kinds.registry) {
+    diff('registry', registryFacts(up, upScoped), registryFacts(port, portRels), lines, port);
+    for (const x of portOnlyRegistryFacts(port, portOnly)) lines.push(`registry UNEXPECTED ${x}`);
+  }
   if (kinds.config) diff('config', configFacts(up, upScoped), configFacts(port, portRels), lines);
   if (kinds.payloads) {
     const pUp = payloadFacts(up, upScoped, upAll);
@@ -182,7 +197,13 @@ export function derivedAndAbsentCases() {
   accepted.length = 0;
   const tagAbsent = check(upTags, view({ [`${BASE}init/BCTags.java`]: 'class BCTags { // API-DIFF AD-C2 absent: SEAT\n }' }), [`${BASE}init/BCTags.java`], { registry: true });
   accepted.length = 0;
-  return [['an absent mark on a tag constant', tagAbsent.length > 0], ['a BCRegistries-based derived id', resolves], ['an absent registry without a mark', none.l.length > 0], ['an absent registry with an AD mark', marked.l.length === 0 && marked.a.length === 1]];
+  // cond: a registration planted in a port-only owned file (no upstream twin) must fail the registry check; a port-only file without one must pass.
+  const po = `${BASE}init/LootTableConditions.java`;
+  const poUp = view({});
+  const poClean = check(poUp, view({ [po]: 'class LootTableConditions { static void f() { } }' }), [], { registry: true }, [po]);
+  const poBad = check(poUp, view({ [po]: 'class LootTableConditions { static final Object X = BCRegistries.ITEMS.register("planted", () -> null); }' }), [], { registry: true }, [po]);
+  accepted.length = 0;
+  return [['a registration in a port-only owned file', poClean.length === 0 && poBad.length > 0], ['an absent mark on a tag constant', tagAbsent.length > 0], ['a BCRegistries-based derived id', resolves], ['an absent registry without a mark', none.l.length > 0], ['an absent registry with an AD mark', marked.l.length === 0 && marked.a.length === 1]];
 }
 
 export function controlCase() {
@@ -221,7 +242,8 @@ function main() {
   if (a.vals['owns-from']) rels = ownedRels(ownsGlobs(a.vals['owns-from']), javaList(up));
   else if (a.flags.has('all')) rels = javaList(up);
   else { console.log('usage: [--registry] [--config] [--payloads] (--all | --owns-from <GATES.md>) | --plant <file> | --control'); return 2; }
-  const lines = check(up, port, rels, kinds);
+  const portOnly = a.vals['owns-from'] ? ownedRels(ownsGlobs(a.vals['owns-from']), javaList(port)).filter((r) => !javaList(up).includes(r)) : [];
+  const lines = check(up, port, rels, kinds, portOnly);
   const names = ['registry', 'config', 'payloads'].filter((k) => kinds[k]).join(', ');
   for (const l of accepted) console.log(l);
   return emit(lines, lines.length === 0, `IDS OK ${names}`, 'IDS');

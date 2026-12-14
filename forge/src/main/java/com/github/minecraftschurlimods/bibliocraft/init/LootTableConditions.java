@@ -39,7 +39,8 @@ import java.util.concurrent.TimeoutException;
 @ApiStatus.Internal
 public final class LootTableConditions {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static volatile CompletableFuture<ResourceManager> manager = new CompletableFuture<>();
+    /** Completed with null until the first reload: no reload is in progress, so there is nothing to wait for and the check is skipped. */
+    private static volatile CompletableFuture<ResourceManager> manager = CompletableFuture.completedFuture(null);
 
     private LootTableConditions() {
     }
@@ -66,15 +67,22 @@ public final class LootTableConditions {
     @ApiStatus.Internal
     public static void onLootTableLoad(LootTableLoadEvent event) {
         ResourceManager resourceManager;
+        CompletableFuture<ResourceManager> future = manager;
         try {
-            resourceManager = manager.get(30, TimeUnit.SECONDS);
+            resourceManager = future.get(30, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return;
-        } catch (TimeoutException | java.util.concurrent.ExecutionException e) {
-            LOGGER.warn("Could not check the conditions of loot table {}", event.getName(), e);
+        } catch (TimeoutException e) {
+            // The listener was never reached (an earlier listener threw): fail open, and fail fast for the remaining tables of this reload.
+            if (future.completeExceptionally(e)) {
+                LOGGER.error("Loot table conditions are not checked: the Bibliocraft reload listener was not reached within 30 s (first table {})", event.getName(), e);
+            }
+            return;
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.CancellationException e) {
             return;
         }
+        if (resourceManager == null) return;
         ResourceLocation name = event.getName();
         Optional<Resource> resource = resourceManager.getResource(new ResourceLocation(name.getNamespace(), "loot_tables/" + name.getPath() + ".json"));
         if (resource.isEmpty()) return;
@@ -82,8 +90,11 @@ public final class LootTableConditions {
             if (!shouldLoad(JsonParser.parseReader(reader))) {
                 event.setCanceled(true);
             }
-        } catch (IOException | JsonParseException e) {
+        } catch (IOException e) {
             LOGGER.debug("Could not read the conditions of loot table {}", name, e);
+        } catch (RuntimeException e) {
+            // Fail open, as on a timeout: a condition that cannot be evaluated (unknown or malformed type, tag condition under TAGS_INVALID, bad id) leaves the table loaded.
+            LOGGER.error("Could not evaluate the forge:conditions of loot table {}; the table is loaded as it is", name, e);
         }
     }
 

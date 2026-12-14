@@ -14,3 +14,9 @@ h. FYI: ModLoader.postEvent in the mod constructor is unproven in game (T18).
 - content/typewriter/TypewriterPageCloningRecipe.java: added constructor (ResourceLocation, CraftingBookCategory)
 - content/printingtable/PrintingTableRecipe.java: added field id, final getId(), final setId(ResourceLocation) (set once)
 - content/printingtable/EnchantmentLevelsNumberProvider.java: no edit, CODEC already exists with the upstream name
+
+## T17 contracts (ruling R5-38; the controls for R5-36 and R5-37 live in GameTests)
+- Loot table conditions (init/LootTableConditions.java): a loot table whose `forge:conditions` fail (for example `forge:false`) loads as the empty table; one whose conditions hold (`forge:true`) loads normally; a table without conditions is unchanged. Also run after a `/reload`: the later reload's result, not an earlier one, decides each table.
+- Loot table conditions, fail-open paths (R5-42, no unit control is possible in T8's owned paths): a table with `forge:conditions` = [`forge:no_such_condition`] loads unchanged and logs one ERROR naming it; with the Bibliocraft reload listener not reached (a test listener added earlier that throws) the reload logs ONE ERROR after at most 30 s and every other table loads without a further wait.
+- Dyed sword pedestal (R5-43): with advanced tooltips the colour line of a pedestal dyed to a dye colour reads `#FFRRGGBB` (for example `#FFB02E26` for red), like 1.21.1.
+- Sword pedestal text: `SwordPedestalItem.colorText(SwordPedestalItem.DEFAULT_RGB)` equals `#FF5E7C16`.

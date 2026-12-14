@@ -58,6 +58,7 @@ public final class BCEventHandler {
         modBus.addListener(BCEventHandler::registerBibliocraftWoodTypes);
         // API-DIFF AD-L3: RegisterCapabilitiesEvent has no Forge 47 counterpart. The item handler is exposed by BCBlockEntity#getCapability behind exposesItemCapability() (the printing table opts out), and the iron printing table's fluid handler by PrintingTableBlockEntity#getCapability (ruling R5-28), so nothing is attached here.
         MinecraftForge.EVENT_BUS.addListener(BCEventHandler::rightClickBlock);
+        MinecraftForge.EVENT_BUS.addListener(com.github.minecraftschurlimods.bibliocraft.init.item.SwordPedestalItem::onTooltip);
         MinecraftForge.EVENT_BUS.addListener(LootTableConditions::onAddReloadListeners);
         MinecraftForge.EVENT_BUS.addListener(LootTableConditions::onLootTableLoad);
     }
@@ -71,7 +72,7 @@ public final class BCEventHandler {
         event.put(BCEntities.FANCY_ARMOR_STAND.get(), LivingEntity.createLivingAttributes().build());
     }
 
-    /** Called last in the mod constructor: Forge has no registration event, and the packet classes must not load before the registries exist. */
+    /** Called in the mod constructor after BCRegistries.init and before the first RegisterEvent, as Seam Kit requires: Forge has no payload registration event. */
     @ApiStatus.Internal
     public static void registerPayloadHandlers() {
         // API-DIFF AD-N5: Seam Kit's Payloads.registrar(namespace, protocolVersion) stands in for RegisterPayloadHandlersEvent#registrar(version); the version string stays the mod id.
