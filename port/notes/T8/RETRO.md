@@ -1,0 +1,7 @@
+- A gate tool's derived-id rule that takes the first `BCxxx.NAME` token reads the register holder (`BCRegistries.ITEMS`) for upstream, so upstream facts never resolve; check what a tool derives on the upstream side before shaping port code to match it.
+- `RegistryObject` on Forge 47 is final and not `ItemLike`, so every bare holder use in other tasks' files needs `.get()`; announce this contract before they start.
+- A Forge `AttachCapabilitiesEvent` provider runs inside the block entity's super-constructor; asking the coordinator which task owns the capability mechanism avoids two mechanisms.
+- The api source set needs its own dependency lines (`apiCompileOnly`, a remapped Seam Kit configuration); a missing one makes the whole api package vanish and every other owned file cascade, so read the first error of the api task before counting errors.
+- 1.20.1 recipe serializers are Gson/buffer based and hand the recipe its id; use the built-in registry access, never `RegistryAccess.EMPTY`, when wrapping a stream codec.
+- A vanished-statement mark must name text that does not itself match a residue pattern; keep marks short (`codec() {`).
+- Run the codec and ids gates with `--control` after every tool change.

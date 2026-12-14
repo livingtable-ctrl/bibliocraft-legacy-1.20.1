@@ -24,7 +24,7 @@ public final class Bibliocraft {
         BCRegistries.init(bus);
         // Seam Kit: payloads are registered during mod construction on Forge (before the first registry event).
         BCEventHandler.registerPayloadHandlers();
-        // API-DIFF AD-K8: Forge 47 has no dist-specific @Mod, so the client entry point is constructed here.
+        // API-DIFF AD-L1: Forge 47 has no dist-specific @Mod, so the client entry point is constructed here.
         if (FMLEnvironment.dist == Dist.CLIENT) {
             new BibliocraftClient(ModLoadingContext.get().getActiveContainer(), bus);
         }

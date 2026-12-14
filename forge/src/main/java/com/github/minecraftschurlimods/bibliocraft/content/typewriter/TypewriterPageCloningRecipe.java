@@ -14,6 +14,11 @@ import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.level.Level;
 
 public class TypewriterPageCloningRecipe extends CustomRecipe {
+    // CONTRACT R5-35 (T8 stub; T12 or T13 keep this signature)
+    public TypewriterPageCloningRecipe(net.minecraft.resources.ResourceLocation id, CraftingBookCategory category) {
+        super(id, category);
+    }
+
     public TypewriterPageCloningRecipe(CraftingBookCategory category) {
         super(category);
     }

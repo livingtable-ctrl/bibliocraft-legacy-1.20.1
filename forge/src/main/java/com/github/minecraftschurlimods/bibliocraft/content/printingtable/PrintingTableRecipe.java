@@ -27,6 +27,21 @@ public abstract class PrintingTableRecipe implements Recipe<PrintingTableRecipeI
     protected final ItemStack result;
     protected final int duration;
 
+    // CONTRACT R5-35 (T8 stub; T12 or T13 keep this signature)
+    private ResourceLocation id;
+
+    // CONTRACT R5-35 (T8 stub; T12 or T13 keep this signature)
+    public final ResourceLocation getId() {
+        if (id == null) throw new IllegalStateException("The recipe id has not been set");
+        return id;
+    }
+
+    // CONTRACT R5-35 (T8 stub; T12 or T13 keep this signature)
+    public final void setId(ResourceLocation id) {
+        if (this.id != null && !this.id.equals(id)) throw new IllegalStateException("The recipe id is already set to " + this.id);
+        this.id = id;
+    }
+
     public PrintingTableRecipe(ItemStack result, int duration) {
         this.result = result;
         this.duration = duration;

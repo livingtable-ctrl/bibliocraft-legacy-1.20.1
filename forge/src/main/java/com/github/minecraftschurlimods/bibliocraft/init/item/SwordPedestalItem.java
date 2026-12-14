@@ -33,6 +33,17 @@ public class SwordPedestalItem extends BlockItem implements DyeableLeatherItem {
         return Math.round(diffuse[0] * 255F) << 16 | Math.round(diffuse[1] * 255F) << 8 | Math.round(diffuse[2] * 255F);
     }
 
+    /**
+     * The text of the advanced tooltip's colour line for an undyed pedestal. 1.21.1 dye colours carry an opaque alpha byte, so the line reads
+     * {@code #FF5E7C16} there (ruling R5-37); dyed pedestals show 1.20.1's own line.
+     *
+     * @param rgb The colour as a plain RGB int.
+     * @return The colour as {@code #AARRGGBB} with an opaque alpha.
+     */
+    public static String colorText(int rgb) {
+        return String.format(java.util.Locale.ROOT, "#%08X", 0xFF000000 | rgb);
+    }
+
     @Override
     public boolean hasCustomColor(ItemStack stack) {
         return true;
@@ -51,7 +62,7 @@ public class SwordPedestalItem extends BlockItem implements DyeableLeatherItem {
         if (display == null || !display.contains(TAG_COLOR, 99)) {
             // 1.21 shows this line for every pedestal because the default component is always present.
             if (flag.isAdvanced()) {
-                tooltip.add(Component.translatable("item.color", String.format("#%06X", DEFAULT_RGB)).withStyle(net.minecraft.ChatFormatting.GRAY));
+                tooltip.add(Component.translatable("item.color", colorText(DEFAULT_RGB)).withStyle(net.minecraft.ChatFormatting.GRAY));
             } else {
                 tooltip.add(Component.translatable("item.dyed").withStyle(net.minecraft.ChatFormatting.GRAY, net.minecraft.ChatFormatting.ITALIC));
             }

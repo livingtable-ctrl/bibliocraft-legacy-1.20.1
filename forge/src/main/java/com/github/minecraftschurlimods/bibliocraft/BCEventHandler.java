@@ -18,6 +18,7 @@ import com.github.minecraftschurlimods.bibliocraft.content.stockroomcatalog.Stoc
 import com.github.minecraftschurlimods.bibliocraft.content.stockroomcatalog.StockroomCatalogSyncPacket;
 import com.github.minecraftschurlimods.bibliocraft.content.typewriter.TypewriterSyncPacket;
 import com.github.minecraftschurlimods.bibliocraft.init.BCEntities;
+import com.github.minecraftschurlimods.bibliocraft.init.LootTableConditions;
 import com.github.minecraftschurlimods.bibliocraft.util.BCUtil;
 import com.github.minecraftschurlimods.bibliocraft.util.block.BCBlockEntity;
 import com.github.minecraftschurlimods.bibliocraft.util.lectern.LecternUtil;
@@ -57,6 +58,8 @@ public final class BCEventHandler {
         modBus.addListener(BCEventHandler::registerBibliocraftWoodTypes);
         // API-DIFF AD-L3: RegisterCapabilitiesEvent has no Forge 47 counterpart. The item handler is exposed by BCBlockEntity#getCapability behind exposesItemCapability() (the printing table opts out), and the iron printing table's fluid handler by PrintingTableBlockEntity#getCapability (ruling R5-28), so nothing is attached here.
         MinecraftForge.EVENT_BUS.addListener(BCEventHandler::rightClickBlock);
+        MinecraftForge.EVENT_BUS.addListener(LootTableConditions::onAddReloadListeners);
+        MinecraftForge.EVENT_BUS.addListener(LootTableConditions::onLootTableLoad);
     }
     // @formatter:on
 

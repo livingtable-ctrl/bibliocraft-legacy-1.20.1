@@ -29,7 +29,7 @@ import java.util.function.Function;
 
 /**
  * An adaptation of {@link net.minecraft.data.loot.LootTableProvider} and {@link net.minecraft.data.loot.BlockLootSubProvider} that is optimized to Bibliocraft's needs.
- * Among other features, this class eliminates the sub provider abstraction layer and natively supports data load conditions.
+ * Among other features, this class eliminates the sub provider abstraction layer and supports data load conditions: they are written under the {@code forge:conditions} key. Forge 47 does not read that key on loot tables itself; Bibliocraft evaluates it at load time (see {@code LootTableConditions}), so a table whose conditions fail is emptied, not left out as on 1.21.1.
  * If you are an addon developer, you should rarely need to interact with this class outside of the two {@code add()} methods.
  */
 public abstract class BlockLootTableProvider implements DataProvider {
@@ -74,12 +74,12 @@ public abstract class BlockLootTableProvider implements DataProvider {
                     .map(builder -> builder.setRandomSequence(location).setParamSet(LootContextParamSets.BLOCK).build())
                     .build();
             // API-DIFF AD-L1 vanished: CONDITIONAL_CODEC
-            // API-DIFF AD-L1: 1.20.1 loot tables have no codec and no data load conditions in vanilla; the table is serialized with the loot table Gson and the conditions are written as a `conditions` array (CraftingHelper), the key 1.21.1's `neoforge:conditions` becomes.
+            // API-DIFF AD-L1: 1.20.1 loot tables have no codec and no data load conditions in vanilla; the table is serialized with the loot table Gson and the conditions are written as a `forge:conditions` array (CraftingHelper), the key 1.21.1's `neoforge:conditions` becomes, and Bibliocraft's LootTableConditions evaluates it on load.
             JsonElement json = LootDataType.TABLE.parser().toJsonTree(conditional.carrier());
             if (!conditional.conditions().isEmpty()) {
                 JsonArray conditions = new JsonArray();
                 conditional.conditions().forEach(condition -> conditions.add(CraftingHelper.serialize(condition)));
-                json.getAsJsonObject().add("conditions", conditions);
+                json.getAsJsonObject().add("forge:conditions", conditions);
             }
             return DataProvider.saveStable(output, json, pathProvider.json(location));
         }).toArray(CompletableFuture[]::new));
