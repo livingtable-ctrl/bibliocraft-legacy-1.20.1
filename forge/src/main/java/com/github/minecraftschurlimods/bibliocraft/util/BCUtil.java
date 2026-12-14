@@ -17,14 +17,16 @@ import net.minecraft.world.Nameable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.items.IItemHandler;
+import net.minecraftforge.network.NetworkHooks;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -110,8 +112,8 @@ public final class BCUtil {
      * @return The duration of a day in the given {@link Level}.
      */
     public static int getDayDuration(Level level) {
-        float factor = level.getDayTimePerTick();
-        return factor < 0 ? Level.TICKS_PER_DAY : (int) (Level.TICKS_PER_DAY * factor);
+        // API-DIFF Vanilla 1.20.1 and DataFixerUpper differences met by the API-shape copies / Level#getDayTimePerTick(): no 1.20.1 Forge equivalent, so the vanilla day length
+        return Level.TICKS_PER_DAY;
     }
 
     /**
@@ -252,7 +254,7 @@ public final class BCUtil {
      */
     public static void openBEMenu(Player player, Level level, BlockPos pos) {
         if (level.getBlockEntity(pos) instanceof MenuProvider mp && player instanceof ServerPlayer sp) {
-            sp.openMenu(mp, buf -> buf.writeBlockPos(pos));
+            NetworkHooks.openScreen(sp, mp, buf -> buf.writeBlockPos(pos)); // API-DIFF AD-L6
         }
     }
 
@@ -277,7 +279,7 @@ public final class BCUtil {
 
     /**
      * Attempts to insert the given {@link ItemStack} into a container at the given {@link BlockPos} in the given {@link Level} from the given {@link Direction}, if possible.
-     * First, the vanilla way using {@link Container} is checked. If that doesn't work, the NeoForge way using {@link IItemHandler} is checked.
+     * First, the vanilla way using {@link Container} is checked. If that doesn't work, the Forge way using {@link IItemHandler} is checked.
      *
      * @param level     The {@link Level} the insertion takes place in.
      * @param pos       The {@link BlockPos} the insertion takes place at.
@@ -290,13 +292,15 @@ public final class BCUtil {
     public static <T extends BlockEntity & Container> ItemStack tryInsert(Level level, BlockPos pos, Direction direction, ItemStack stack, @Nullable T source) {
         Container container = HopperBlockEntity.getContainerAt(level, pos.relative(direction));
         if (container != null) return HopperBlockEntity.addItem(source, container, stack, direction.getOpposite());
-        IItemHandler cap = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, level.getBlockState(pos), source, direction);
+        BlockEntity target = level.getBlockEntity(pos);
+        IItemHandler cap = target == null ? null : target.getCapability(ForgeCapabilities.ITEM_HANDLER, direction).orElse(null); // API-DIFF AD-L3
         if (cap == null) {
             List<Entity> list = level.getEntities((Entity) null, new AABB(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1, pos.getY() + 1, pos.getZ() + 1), EntitySelector.ENTITY_STILL_ALIVE);
             if (!list.isEmpty()) {
                 Collections.shuffle(list);
                 for (Entity entity : list) {
-                    cap = entity.getCapability(Capabilities.ItemHandler.ENTITY_AUTOMATION, direction);
+                    if (!(entity instanceof ContainerEntity)) continue; // API-DIFF AD-L3: NeoForge's ENTITY_AUTOMATION covers only container entities
+                    cap = entity.getCapability(ForgeCapabilities.ITEM_HANDLER, direction).orElse(null);
                     if (cap != null) break;
                 }
             }

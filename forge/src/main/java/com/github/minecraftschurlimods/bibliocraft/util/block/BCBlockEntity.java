@@ -2,7 +2,6 @@ package com.github.minecraftschurlimods.bibliocraft.util.block;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -17,7 +16,10 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.items.IItemHandler;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -27,6 +29,8 @@ public abstract class BCBlockEntity extends BlockEntity implements Container {
     private static final String ITEMS_TAG = "items";
     protected final BCItemHandler items;
     private LockCode lockKey = LockCode.NO_LOCK;
+    /** One cached item handler capability per side (index 6 is the null side), see {@link #getCapability}. */
+    private final LazyOptional<?>[] itemCaps = new LazyOptional<?>[7];
 
     /**
      * @param type          The {@link BlockEntityType} to use.
@@ -103,20 +107,20 @@ public abstract class BCBlockEntity extends BlockEntity implements Container {
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
+    public void load(CompoundTag tag) { // API-DIFF AD-S2
+        super.load(tag);
         lockKey = LockCode.fromTag(tag);
         if (tag.contains(ITEMS_TAG)) {
-            items.deserializeNBT(registries, tag.getCompound(ITEMS_TAG));
+            items.deserializeNBT(tag.getCompound(ITEMS_TAG)); // API-DIFF AD-S5
         }
         requestModelDataUpdate();
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void saveAdditional(CompoundTag tag) { // API-DIFF AD-S2
+        super.saveAdditional(tag);
         lockKey.addToTag(tag);
-        tag.put(ITEMS_TAG, items.serializeNBT(registries));
+        tag.put(ITEMS_TAG, items.serializeNBT()); // API-DIFF AD-S5
     }
 
     @Override
@@ -126,15 +130,52 @@ public abstract class BCBlockEntity extends BlockEntity implements Container {
     }
 
     @Override
-    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        CompoundTag tag = super.getUpdateTag(registries);
-        saveAdditional(tag, registries);
+    public CompoundTag getUpdateTag() { // API-DIFF AD-S3
+        CompoundTag tag = super.getUpdateTag();
+        saveAdditional(tag);
         return tag;
     }
 
     @Nullable
-    public IItemHandler getItemCapability(@Nullable Direction side) {
+    public IItemHandler getItemHandler(@Nullable Direction side) { // API-DIFF AD-L3: upstream name is the 1.21 one, see port/notes/T9/api-contract.md
         return items;
+    }
+
+    /**
+     * Upstream registers the item handler capability for every block entity type but the printing table. A subclass
+     * that upstream leaves unregistered overrides this to return false. // API-DIFF AD-L3
+     *
+     * @return Whether {@link #getCapability} hands out the item handler.
+     */
+    protected boolean exposesItemCapability() {
+        return true;
+    }
+
+    // API-DIFF AD-L3: NeoForge's RegisterCapabilitiesEvent becomes Forge's getCapability, cached per side
+    @Override
+    public <T> LazyOptional<T> getCapability(Capability<T> cap, @Nullable Direction side) {
+        if (cap == ForgeCapabilities.ITEM_HANDLER && exposesItemCapability() && !isRemoved()) {
+            int index = side == null ? 6 : side.ordinal();
+            LazyOptional<?> cached = itemCaps[index];
+            if (cached == null) {
+                IItemHandler handler = getItemHandler(side);
+                cached = handler == null ? LazyOptional.empty() : LazyOptional.of(() -> handler);
+                itemCaps[index] = cached;
+            }
+            return cached.cast();
+        }
+        return super.getCapability(cap, side);
+    }
+
+    @Override
+    public void invalidateCaps() {
+        super.invalidateCaps();
+        for (int i = 0; i < itemCaps.length; i++) {
+            if (itemCaps[i] != null) {
+                itemCaps[i].invalidate();
+                itemCaps[i] = null;
+            }
+        }
     }
 
     public Level level() {

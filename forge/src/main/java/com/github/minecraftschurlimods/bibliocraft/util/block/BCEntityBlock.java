@@ -2,9 +2,11 @@ package com.github.minecraftschurlimods.bibliocraft.util.block;
 
 import com.github.minecraftschurlimods.bibliocraft.util.BCUtil;
 import net.minecraft.core.BlockPos;
+import io.github.livingtablectrl.seamkit.component.Components;
 import io.github.livingtablectrl.seamkit.component.DataComponents;
 import net.minecraft.world.Container;
 import net.minecraft.world.Containers;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.LivingEntity;
@@ -35,7 +37,7 @@ public abstract class BCEntityBlock extends BCWaterloggedBlock implements Entity
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity entity, ItemStack stack) {
         super.setPlacedBy(level, pos, state, entity, stack);
-        if (level.getBlockEntity(pos) instanceof BCMenuBlockEntity blockEntity && stack.has(DataComponents.CUSTOM_NAME)) {
+        if (level.getBlockEntity(pos) instanceof BCMenuBlockEntity blockEntity && Components.has(stack, DataComponents.CUSTOM_NAME)) {
             blockEntity.setCustomName(stack.getHoverName());
         }
     }
@@ -53,7 +55,8 @@ public abstract class BCEntityBlock extends BCWaterloggedBlock implements Entity
     }
 
     @Override
-    public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) { // API-DIFF AD-I1
+        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS; // 1.21 calls useWithoutItem for the main hand only
         if (player.isSecondaryUseActive()) return InteractionResult.PASS;
         BCUtil.openBEMenu(player, level, pos);
         return InteractionResult.SUCCESS;

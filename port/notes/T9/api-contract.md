@@ -1,0 +1,11 @@
+# T9 contract for the tasks that build on the shared base classes
+
+- BCBlockEntity: the NeoForge `getItemCapability(Direction)` is renamed `getItemHandler(Direction)` (the residue lint flags the 1.21 name). Subclasses that override it (FancyCrafterBlockEntity, TypewriterBlockEntity: T10-T13) rename the override. `getCapability(ITEM_HANDLER, side)` is answered in BCBlockEntity from it, cached per side, and invalidated in `invalidateCaps()`.
+- T8: the 14 `registerBlockEntity(Capabilities.ItemHandler.BLOCK, ..., BCBlockEntity::getItemCapability)` lines of BCEventHandler have no 1.20.1 counterpart; BCBlockEntity.getCapability replaces them.
+- T13 (printing table): upstream registers no item handler for the printing table (only a fluid handler on the iron one). PrintingTableBlockEntity overrides `protected boolean exposesItemCapability()` to return false, so capability-only pipes do not see its inputs (hoppers still reach it through the vanilla Container path, on both versions). Its own `getCapability` handles FLUID_HANDLER and calls super for the rest.
+- Menus: BCUtil.openBEMenu opens with `NetworkHooks.openScreen`; the menu type must be created with `IForgeMenuType.create` (extra data = the block position, `FriendlyByteBuf#readBlockPos`), as BCMenu's FriendlyByteBuf constructor reads it.
+- Interactions: subclasses' own `useItemOn` / `useWithoutItem` become one `use(...)`; call `super.use(...)` where upstream falls through to the default. Off-hand returns PASS in the base classes (1.21 runs `useWithoutItem` for the main hand only). See interactions.md.
+- BCUtil.tryInsert: entity targets are limited to `ContainerEntity` (NeoForge's ENTITY_AUTOMATION covers chest boat, chest minecart, hopper minecart only).
+- BCUtil.getDayDuration returns the vanilla 24000 ticks (no `Level#getDayTimePerTick` on 1.20.1).
+- The 14 block entity types upstream registers an item handler for (all BCBlockEntity subclasses but the printing table): bookcase, cookie jar, dinner plate, disc rack, display case, fancy armor stand, fancy crafter, label, potion shelf, shelf, sword pedestal, table, tool rack, typewriter.
+- Coordinator rulings: R5-26 (tryInsert targets ContainerEntity only; an insert aimed at a zombie does nothing) and R5-27 (the exposesItemCapability hook).

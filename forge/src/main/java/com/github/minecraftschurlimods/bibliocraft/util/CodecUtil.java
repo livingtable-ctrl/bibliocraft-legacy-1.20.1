@@ -89,7 +89,7 @@ public final class CodecUtil {
      * @return The NBT representation of the given value.
      */
     public static <T> Tag encodeNbt(Codec<T> codec, T value) {
-        return codec.encodeStart(NbtOps.INSTANCE, value).getOrThrow();
+        return codec.encodeStart(NbtOps.INSTANCE, value).getOrThrow(false, message -> {}); // API-DIFF AD-D1
     }
 
     /**
@@ -101,7 +101,7 @@ public final class CodecUtil {
      * @return The decoded value.
      */
     public static <T> T decodeNbt(Codec<T> codec, Tag tag) {
-        return codec.decode(NbtOps.INSTANCE, tag).getOrThrow().getFirst();
+        return codec.decode(NbtOps.INSTANCE, tag).getOrThrow(false, message -> {}).getFirst(); // API-DIFF AD-D1
     }
 
     /**
@@ -113,7 +113,7 @@ public final class CodecUtil {
      * @return The JSON representation of the given value.
      */
     public static <T> JsonElement encodeJson(Codec<T> codec, T value) {
-        return codec.encodeStart(JsonOps.INSTANCE, value).getOrThrow();
+        return codec.encodeStart(JsonOps.INSTANCE, value).getOrThrow(false, message -> {}); // API-DIFF AD-D1
     }
 
     /**
@@ -125,6 +125,6 @@ public final class CodecUtil {
      * @return The decoded value.
      */
     public static <T> T decodeJson(Codec<T> codec, JsonElement json) {
-        return codec.decode(JsonOps.INSTANCE, json).getOrThrow().getFirst();
+        return codec.decode(JsonOps.INSTANCE, json).getOrThrow(false, message -> {}).getFirst(); // API-DIFF AD-D1
     }
 }
