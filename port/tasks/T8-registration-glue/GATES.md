@@ -10,7 +10,7 @@ Scope: Mod entry and event wiring on Forge (`FMLJavaModLoadingContext` bus, `Min
   EVIDENCE: automatic-evidence=v1; definition-sha256=c42ea868e27891331cea0b1eaf18f3a95bd683bb1e8504006b3d76045dc7d114; exit=0; EXPECT=matched; output-sha256=48630b7361dd44ee870917b12c3d19b9d7bdea738aaca16bb04d4cab83b772d2; output-bytes=8; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
 - [x] G1: the files this task owns compile against Forge 47.4 + Seam Kit 0.1 with Java 17: javac reports 0 errors in them in every source set (main, api, data and test, compiled in one run in which each of the four compile tasks really ran; errors elsewhere are other tasks' and are not counted)
-  CHECK: node tools/run-gradle.mjs --task T8 --quiet --allow-fail :forge:compileJava :forge:compileApiJava :forge:compileDataJava :forge:compileTestJava && node tools/owned-errors.mjs --task T8 --all-source-sets --owns-from port/tasks/T8-registration-glue/GATES.md
+  CHECK: node tools/run-gradle.mjs --task T8 --quiet --peak-mb 3277 --allow-fail :forge:compileJava :forge:compileApiJava :forge:compileDataJava :forge:compileTestJava && node tools/owned-errors.mjs --task T8 --all-source-sets --owns-from port/tasks/T8-registration-glue/GATES.md
   EXPECT: OWNED ERRORS 0
   EVIDENCE: automatic-evidence=v1; definition-sha256=3b32d8090e1a62cbb6ce768d875084c3f2ed5df75ef92ac88e37c57bb606b45a; exit=0; EXPECT=matched; output-sha256=4b552a269ab7e1bbfec8719e83fca532ae46b7f80814f285f3a1445ca02e1dd4; output-bytes=131; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
