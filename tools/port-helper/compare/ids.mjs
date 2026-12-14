@@ -108,7 +108,7 @@ export function payloadFacts(view, rels, all) {
 export const accepted = [];
 function absentMark(x, port) {
   const m = /^registry (\w+):(\w+)\(derived\)$/.exec(x);
-  if (!m || !port) return null;
+  if (!m || m[1] !== 'BCRegistries' || !port) return null; // cond: only a register holder of BCRegistries may be absent by an AD mark, never a tag or property constant
   const text = port.read(`${BASE}init/${m[1]}.java`);
   if (!text) return null;
   const mark = new RegExp(`API-DIFF\\s+(\\S+)\\s+absent:\\s*${m[2]}\\b`).exec(text);
@@ -178,7 +178,11 @@ export function derivedAndAbsentCases() {
   const none = run('class BCRegistries { }');
   const marked = run('class BCRegistries { // API-DIFF AD-C2 absent: DATA_COMPONENTS\n }');
   accepted.length = 0;
-  return [['a BCRegistries-based derived id', resolves], ['an absent registry without a mark', none.l.length > 0], ['an absent registry with an AD mark', marked.l.length === 0 && marked.a.length === 1]];
+  const upTags = view({ [`${BASE}init/BCTags.java`]: 'class BCTags { static final Object SEAT = tag(MOD); }' });
+  accepted.length = 0;
+  const tagAbsent = check(upTags, view({ [`${BASE}init/BCTags.java`]: 'class BCTags { // API-DIFF AD-C2 absent: SEAT\n }' }), [`${BASE}init/BCTags.java`], { registry: true });
+  accepted.length = 0;
+  return [['an absent mark on a tag constant', tagAbsent.length > 0], ['a BCRegistries-based derived id', resolves], ['an absent registry without a mark', none.l.length > 0], ['an absent registry with an AD mark', marked.l.length === 0 && marked.a.length === 1]];
 }
 
 export function controlCase() {
