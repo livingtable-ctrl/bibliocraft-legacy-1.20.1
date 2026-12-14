@@ -4,7 +4,7 @@ import com.github.minecraftschurlimods.bibliocraft.api.lockandkey.LockAndKeyBeha
 import com.github.minecraftschurlimods.bibliocraft.api.lockandkey.LockAndKeyBehaviors;
 import com.github.minecraftschurlimods.bibliocraft.api.lockandkey.RegisterLockAndKeyBehaviorEvent;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.neoforged.fml.ModLoader;
+import net.minecraftforge.fml.ModLoader;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
@@ -17,7 +17,7 @@ public final class LockAndKeyBehaviorsImpl implements LockAndKeyBehaviors {
 
     @ApiStatus.Internal
     public void register() {
-        ModLoader.postEvent(new RegisterLockAndKeyBehaviorEvent(values));
+        ModLoader.get().postEvent(new RegisterLockAndKeyBehaviorEvent(values));
         loaded = true;
     }
 

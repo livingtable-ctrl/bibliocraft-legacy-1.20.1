@@ -1,17 +1,17 @@
 package com.github.minecraftschurlimods.bibliocraft;
 
 import com.github.minecraftschurlimods.bibliocraft.api.BibliocraftApi;
-import net.neoforged.neoforge.common.ModConfigSpec;
+import net.minecraftforge.common.ForgeConfigSpec;
 
 public final class BCConfig {
-    public static final ModConfigSpec CLIENT_SPEC;
-    public static final ModConfigSpec.BooleanValue ENABLE_PRIDE;
-    public static final ModConfigSpec.BooleanValue ENABLE_PRIDE_ALWAYS;
-    public static final ModConfigSpec.BooleanValue JEI_SHOW_WOOD_TYPES;
-    public static final ModConfigSpec.BooleanValue JEI_SHOW_COLOR_TYPES;
+    public static final ForgeConfigSpec CLIENT_SPEC;
+    public static final ForgeConfigSpec.BooleanValue ENABLE_PRIDE;
+    public static final ForgeConfigSpec.BooleanValue ENABLE_PRIDE_ALWAYS;
+    public static final ForgeConfigSpec.BooleanValue JEI_SHOW_WOOD_TYPES;
+    public static final ForgeConfigSpec.BooleanValue JEI_SHOW_COLOR_TYPES;
 
     static {
-        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
         builder
                 .comment("Contains cosmetic options.")
                 .translation("config." + BibliocraftApi.MOD_ID + ".cosmetic")
@@ -19,12 +19,12 @@ public final class BCConfig {
         ENABLE_PRIDE = builder
                 .comment("Whether to enable pride-themed cosmetics during pride month or not.")
                 .translation("config." + BibliocraftApi.MOD_ID + ".cosmetic.enable_pride")
-                .gameRestart()
+                // API-DIFF AD-L5: ForgeConfigSpec has no gameRestart() flag (metadata only, not written to the config file)
                 .define("enable_pride", true);
         ENABLE_PRIDE_ALWAYS = builder
                 .comment("Whether to enable pride-themed cosmetics all year or only during pride month. Does nothing if enable_pride is false.")
                 .translation("config." + BibliocraftApi.MOD_ID + ".cosmetic.enable_pride_always")
-                .gameRestart()
+                // API-DIFF AD-L5: ForgeConfigSpec has no gameRestart() flag (metadata only, not written to the config file)
                 .define("enable_pride_always", false);
         builder.pop();
         builder

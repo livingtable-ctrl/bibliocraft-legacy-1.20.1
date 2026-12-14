@@ -3,8 +3,10 @@ package com.github.minecraftschurlimods.bibliocraft.init;
 import com.github.minecraftschurlimods.bibliocraft.api.BibliocraftApi;
 import com.github.minecraftschurlimods.bibliocraft.util.BCUtil;
 import com.github.minecraftschurlimods.bibliocraft.util.CompatUtil;
+import io.github.livingtablectrl.seamkit.component.Components;
 import io.github.livingtablectrl.seamkit.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import com.github.minecraftschurlimods.bibliocraft.init.item.SwordPedestalItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
@@ -39,46 +41,47 @@ public interface BCCreativeTabs {
                 addToTab(output, BCItems.FLAT_SEAT_BACK.values());
                 addToTab(output, BCItems.TALL_SEAT_BACK.values());
                 addToTab(output, BCItems.FANCY_SEAT_BACK.values());
-                output.accept(BCItems.CLEAR_FANCY_GOLD_LAMP);
+                output.accept(BCItems.CLEAR_FANCY_GOLD_LAMP.get());
                 addToTab(output, BCItems.FANCY_GOLD_LAMP.values());
-                output.accept(BCItems.CLEAR_FANCY_IRON_LAMP);
+                output.accept(BCItems.CLEAR_FANCY_IRON_LAMP.get());
                 addToTab(output, BCItems.FANCY_IRON_LAMP.values());
-                output.accept(BCItems.CLEAR_FANCY_GOLD_LANTERN);
+                output.accept(BCItems.CLEAR_FANCY_GOLD_LANTERN.get());
                 addToTab(output, BCItems.FANCY_GOLD_LANTERN.values());
                 if (CompatUtil.hasSoulCandles()) {
-                    output.accept(BCItems.SOUL_FANCY_GOLD_LANTERN);
+                    output.accept(BCItems.SOUL_FANCY_GOLD_LANTERN.get());
                 }
-                output.accept(BCItems.CLEAR_FANCY_IRON_LANTERN);
+                output.accept(BCItems.CLEAR_FANCY_IRON_LANTERN.get());
                 addToTab(output, BCItems.FANCY_IRON_LANTERN.values());
                 if (CompatUtil.hasSoulCandles()) {
-                    output.accept(BCItems.SOUL_FANCY_IRON_LANTERN);
+                    output.accept(BCItems.SOUL_FANCY_IRON_LANTERN.get());
                 }
-                output.accept(BCItems.CLEAR_TYPEWRITER);
+                output.accept(BCItems.CLEAR_TYPEWRITER.get());
                 addToTab(output, BCItems.TYPEWRITER.values());
-                output.accept(BCItems.CLIPBOARD);
-                output.accept(BCItems.COOKIE_JAR);
-                output.accept(BCItems.DESK_BELL);
-                output.accept(BCItems.DINNER_PLATE);
-                output.accept(BCItems.DISC_RACK);
-                output.accept(BCItems.IRON_FANCY_ARMOR_STAND);
-                output.accept(BCItems.GOLD_CHAIN);
-                output.accept(BCItems.GOLD_LANTERN);
-                output.accept(BCItems.GOLD_SOUL_LANTERN);
-                output.accept(BCItems.PRINTING_TABLE);
-                output.accept(BCItems.IRON_PRINTING_TABLE);
+                output.accept(BCItems.CLIPBOARD.get());
+                output.accept(BCItems.COOKIE_JAR.get());
+                output.accept(BCItems.DESK_BELL.get());
+                output.accept(BCItems.DINNER_PLATE.get());
+                output.accept(BCItems.DISC_RACK.get());
+                output.accept(BCItems.IRON_FANCY_ARMOR_STAND.get());
+                output.accept(BCItems.GOLD_CHAIN.get());
+                output.accept(BCItems.GOLD_LANTERN.get());
+                output.accept(BCItems.GOLD_SOUL_LANTERN.get());
+                output.accept(BCItems.PRINTING_TABLE.get());
+                output.accept(BCItems.IRON_PRINTING_TABLE.get());
                 for (DyeColor color : DyeColor.values()) {
                     ItemStack stack = new ItemStack(BCItems.SWORD_PEDESTAL.get());
-                    stack.set(DataComponents.DYED_COLOR, new DyedItemColor(color.getTextureDiffuseColor(), true));
+                    // API-DIFF AD-C2: plain green carries no colour tag, as a 1.21 stack equal to the default component does
+                    if (color != DyeColor.GREEN) ((SwordPedestalItem) stack.getItem()).setColor(stack, SwordPedestalItem.rgb(color));
                     output.accept(stack);
                 }
-                output.accept(BCItems.BIG_BOOK);
-                output.accept(BCItems.LOCK_AND_KEY);
-                output.accept(BCItems.PLUMB_LINE);
-                output.accept(BCItems.REDSTONE_BOOK);
-                output.accept(BCItems.SLOTTED_BOOK);
-                output.accept(BCItems.STOCKROOM_CATALOG);
-                output.accept(BCItems.TAPE_MEASURE);
-                output.accept(BCItems.TAPE_REEL);
+                output.accept(BCItems.BIG_BOOK.get());
+                output.accept(BCItems.LOCK_AND_KEY.get());
+                output.accept(BCItems.PLUMB_LINE.get());
+                output.accept(BCItems.REDSTONE_BOOK.get());
+                output.accept(BCItems.SLOTTED_BOOK.get());
+                output.accept(BCItems.STOCKROOM_CATALOG.get());
+                output.accept(BCItems.TAPE_MEASURE.get());
+                output.accept(BCItems.TAPE_REEL.get());
             })
             .build());
 
@@ -93,7 +96,7 @@ public interface BCCreativeTabs {
     }
 
     /**
-     * Empty method, called by {@link BCRegistries#init(net.neoforged.bus.api.IEventBus)} to classload this class.
+     * Empty method, called by {@link BCRegistries#init(net.minecraftforge.eventbus.api.IEventBus)} to classload this class.
      */
     static void init() {
     }

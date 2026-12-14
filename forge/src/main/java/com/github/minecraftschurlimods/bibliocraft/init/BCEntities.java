@@ -14,7 +14,7 @@ public interface BCEntities {
     // @formatter:on
 
     /**
-     * Empty method, called by {@link BCRegistries#init(net.neoforged.bus.api.IEventBus)} to classload this class.
+     * Empty method, called by {@link BCRegistries#init(net.minecraftforge.eventbus.api.IEventBus)} to classload this class.
      */
     static void init() {
     }

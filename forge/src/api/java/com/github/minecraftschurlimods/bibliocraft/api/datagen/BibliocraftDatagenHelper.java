@@ -2,24 +2,25 @@ package com.github.minecraftschurlimods.bibliocraft.api.datagen;
 
 import com.github.minecraftschurlimods.bibliocraft.api.BibliocraftApi;
 import com.github.minecraftschurlimods.bibliocraft.api.woodtype.BibliocraftWoodType;
-import net.minecraft.data.recipes.RecipeOutput;
+import net.minecraft.data.recipes.FinishedRecipe;
 import net.minecraft.data.tags.IntrinsicHolderTagsProvider;
 import net.minecraft.data.tags.ItemTagsProvider;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
-import net.neoforged.neoforge.client.model.generators.BlockStateProvider;
-import net.neoforged.neoforge.client.model.generators.ItemModelProvider;
-import net.neoforged.neoforge.common.data.BlockTagsProvider;
-import net.neoforged.neoforge.common.data.LanguageProvider;
-import net.neoforged.neoforge.data.event.GatherDataEvent;
+import net.minecraftforge.client.model.generators.BlockStateProvider;
+import net.minecraftforge.client.model.generators.ItemModelProvider;
+import net.minecraftforge.common.data.BlockTagsProvider;
+import net.minecraftforge.common.data.LanguageProvider;
+import net.minecraftforge.data.event.GatherDataEvent;
 
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
  * This class provides helper methods to generate datagen entries for Bibliocraft blocks with your mod's wood type(s). Get via {@link BibliocraftApi#getDatagenHelper()}.
- * To use this class, during {@link net.neoforged.neoforge.data.event.GatherDataEvent}, create a new instance of this class with your mod id.
+ * To use this class, during {@link net.minecraftforge.data.event.GatherDataEvent}, create a new instance of this class with your mod id.
  * Then, call whatever methods you need from the respective providers. Always pass in your mod's corresponding data provider.
  */
 @SuppressWarnings("unused")
@@ -87,11 +88,11 @@ public interface BibliocraftDatagenHelper {
     /**
      * Generates the recipe files for Bibliocraft blocks with a {@link BibliocraftWoodType}.
      *
-     * @param output   The {@link RecipeOutput} to use.
+     * @param output   The {@link Consumer} of {@link FinishedRecipe}s to use.
      * @param woodType The {@link BibliocraftWoodType} to generate the recipes for.
      * @param modId    The namespace to store the recipes under.
      */
-    void generateRecipesFor(RecipeOutput output, BibliocraftWoodType woodType, String modId);
+    void generateRecipesFor(Consumer<FinishedRecipe> output, BibliocraftWoodType woodType, String modId);
 
     /**
      * Generates language files, block and item models, block and item tags, loot tables, and recipes for Bibliocraft blocks with a {@link BibliocraftWoodType}. Call this directly from a {@link GatherDataEvent} handler!
@@ -173,10 +174,10 @@ public interface BibliocraftDatagenHelper {
     /**
      * Generates the recipe files for Bibliocraft blocks with your mod's wood type(s).
      *
-     * @param output Your mod's {@link RecipeOutput}.
+     * @param output Your mod's {@link Consumer} of {@link FinishedRecipe}s.
      * @param modId  Your mod's namespace.
      */
-    default void generateRecipes(RecipeOutput output, String modId) {
+    default void generateRecipes(Consumer<FinishedRecipe> output, String modId) {
         getWoodTypesToGenerate().forEach(woodType -> generateRecipesFor(output, woodType, modId));
     }
 

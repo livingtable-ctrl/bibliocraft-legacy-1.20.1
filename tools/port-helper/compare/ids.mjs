@@ -12,6 +12,7 @@
 //   (playToServer / playToClient / playBidirectional on NeoForge; TO_SERVER, TO_CLIENT or BIDIRECTIONAL words on a port registrar).
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkMark, loadRefs } from './codecs.mjs';
 import { emit, javaList, maskJava, ownedRels, ownsGlobs, parseArgs, plantEdit, portView, reportControl, rmDir, stripComments, tempPortRoot, tempUpstreamRoot, upstreamView } from './lib.mjs';
 
 const BASE = 'src/main/java/com/github/minecraftschurlimods/bibliocraft/';
@@ -48,7 +49,8 @@ export function registryFacts(view, rels) {
     }
   }
   for (const [cls, name, expr] of decls) {
-    const d = /\b(BC[A-Za-z]+\.[A-Z][A-Z0-9_]*)\b/.exec(expr);
+    // cond: a BCRegistries.* reference is the register holder (BCRegistries.ITEMS.registerSimpleBlockItem(BCBlocks.X)), never the block whose id the item takes
+    const d = [...expr.matchAll(/\b(BC[A-Za-z]+\.[A-Z][A-Z0-9_]*)\b/g)].find((x) => !x[1].startsWith('BCRegistries.'));
     const derived = d ? idOf.get(d[1]) : undefined;
     facts.add(derived ? `${cls}:${derived}` : `${cls}:${name}(derived)`);
   }
@@ -101,8 +103,24 @@ export function payloadFacts(view, rels, all) {
   return facts;
 }
 
-function diff(label, a, b, lines) {
-  for (const x of a) if (!b.has(x)) lines.push(`${label} MISSING ${x}`);
+// cond: a registry declaration that does not exist on 1.20.1 is accepted only with `// API-DIFF <AD-row> absent: <NAME>` in the port's class file.
+// An accepted absence is not dropped: it is listed in `accepted` and printed as ACCEPTED-ABSENT (R18).
+export const accepted = [];
+function absentMark(x, port) {
+  const m = /^registry (\w+):(\w+)\(derived\)$/.exec(x);
+  if (!m || !port) return null;
+  const text = port.read(`${BASE}init/${m[1]}.java`);
+  if (!text) return null;
+  const mark = new RegExp(`API-DIFF\\s+(\\S+)\\s+absent:\\s*${m[2]}\\b`).exec(text);
+  if (!mark) return null;
+  return checkMark(mark[1], loadRefs()) ? null : mark[1];
+}
+
+function diff(label, a, b, lines, port) {
+  for (const x of a) if (!b.has(x)) {
+    const ref = label === 'registry' ? absentMark(`${label} ${x}`, port) : null;
+    if (ref) accepted.push(`${label} ACCEPTED-ABSENT ${x} (${ref})`); else lines.push(`${label} MISSING ${x}`);
+  }
   for (const x of b) if (!a.has(x)) lines.push(`${label} UNEXPECTED ${x}`);
 }
 
@@ -111,7 +129,7 @@ export function check(up, port, rels, kinds) {
   const upAll = javaList(up), portAll = javaList(port);
   const portRels = rels.filter((r) => port.read(r) !== null);
   const upScoped = rels;
-  if (kinds.registry) diff('registry', registryFacts(up, upScoped), registryFacts(port, portRels), lines);
+  if (kinds.registry) diff('registry', registryFacts(up, upScoped), registryFacts(port, portRels), lines, port);
   if (kinds.config) diff('config', configFacts(up, upScoped), configFacts(port, portRels), lines);
   if (kinds.payloads) {
     const pUp = payloadFacts(up, upScoped, upAll);
@@ -146,6 +164,23 @@ export function conflictCase() {
   return ['a payload registered in two directions', [...facts].some((x) => x.endsWith(':direction-conflict')) && [...one].some((x) => x.endsWith(':server'))];
 }
 
+// cond: (1) a BCRegistries-based item declaration resolves to the block id; (2) an unmarked absent registry fails, a marked one is accepted and stays listed.
+export function derivedAndAbsentCases() {
+  const view = (files) => ({ read: (r) => files[r] ?? null, list: () => Object.keys(files) });
+  const b = `${BASE}init/BCBlocks.java`, i = `${BASE}init/BCItems.java`, r = `${BASE}init/BCRegistries.java`;
+  const blocks = 'interface BCBlocks { Object X = BCRegistries.BLOCKS.register("thing", () -> null); }';
+  const items = 'interface BCItems { Object Y = BCRegistries.ITEMS.registerSimpleBlockItem(BCBlocks.X); }';
+  const facts = registryFacts(view({ [b]: blocks, [i]: items }), [b, i]);
+  const resolves = facts.has('BCItems:thing') && ![...facts].some((f) => f.endsWith('(derived)'));
+  const upReg = 'class BCRegistries { static final Object DATA_COMPONENTS = DeferredRegister.createDataComponents(MOD); }';
+  const up = view({ [r]: upReg });
+  const run = (portText) => { accepted.length = 0; const l = check(up, view({ [r]: portText }), [r], { registry: true }); return { l, a: [...accepted] }; };
+  const none = run('class BCRegistries { }');
+  const marked = run('class BCRegistries { // API-DIFF AD-C2 absent: DATA_COMPONENTS\n }');
+  accepted.length = 0;
+  return [['a BCRegistries-based derived id', resolves], ['an absent registry without a mark', none.l.length > 0], ['an absent registry with an AD mark', marked.l.length === 0 && marked.a.length === 1]];
+}
+
 export function controlCase() {
   const f = `${BASE}init/BCBlocks.java`;
   const root = tempUpstreamRoot([f]);
@@ -160,7 +195,7 @@ export function controlCase() {
 
 function main() {
   const a = parseArgs(process.argv.slice(2), ['owns-from', 'plant', 'port-root']);
-  if (a.flags.has('control')) return reportControl('ids', [controlCase()]);
+  if (a.flags.has('control')) return reportControl('ids', [controlCase(), ...derivedAndAbsentCases()]);
   if (a.vals.plant) {
     const r = plantFault(a.vals.plant);
     if (r.err) { console.log(`PLANT ERROR ${r.err}`); return 1; }
@@ -184,6 +219,7 @@ function main() {
   else { console.log('usage: [--registry] [--config] [--payloads] (--all | --owns-from <GATES.md>) | --plant <file> | --control'); return 2; }
   const lines = check(up, port, rels, kinds);
   const names = ['registry', 'config', 'payloads'].filter((k) => kinds[k]).join(', ');
+  for (const l of accepted) console.log(l);
   return emit(lines, lines.length === 0, `IDS OK ${names}`, 'IDS');
 }
 

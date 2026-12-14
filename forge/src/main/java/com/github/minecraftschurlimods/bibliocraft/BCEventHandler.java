@@ -10,7 +10,6 @@ import com.github.minecraftschurlimods.bibliocraft.content.bigbook.SetBigBookPag
 import com.github.minecraftschurlimods.bibliocraft.content.clipboard.ClipboardSyncPacket;
 import com.github.minecraftschurlimods.bibliocraft.content.clock.ClockSyncPacket;
 import com.github.minecraftschurlimods.bibliocraft.content.fancysign.FancySignSyncPacket;
-import com.github.minecraftschurlimods.bibliocraft.content.printingtable.PrintingTableBlockEntity;
 import com.github.minecraftschurlimods.bibliocraft.content.printingtable.PrintingTableInputPacket;
 import com.github.minecraftschurlimods.bibliocraft.content.printingtable.PrintingTableSetRecipePacket;
 import com.github.minecraftschurlimods.bibliocraft.content.printingtable.PrintingTableTankSyncPacket;
@@ -18,8 +17,6 @@ import com.github.minecraftschurlimods.bibliocraft.content.stockroomcatalog.Stoc
 import com.github.minecraftschurlimods.bibliocraft.content.stockroomcatalog.StockroomCatalogRequestListPacket;
 import com.github.minecraftschurlimods.bibliocraft.content.stockroomcatalog.StockroomCatalogSyncPacket;
 import com.github.minecraftschurlimods.bibliocraft.content.typewriter.TypewriterSyncPacket;
-import com.github.minecraftschurlimods.bibliocraft.init.BCBlockEntities;
-import com.github.minecraftschurlimods.bibliocraft.init.BCBlocks;
 import com.github.minecraftschurlimods.bibliocraft.init.BCEntities;
 import com.github.minecraftschurlimods.bibliocraft.util.BCUtil;
 import com.github.minecraftschurlimods.bibliocraft.util.block.BCBlockEntity;
@@ -27,6 +24,7 @@ import com.github.minecraftschurlimods.bibliocraft.util.lectern.LecternUtil;
 import com.github.minecraftschurlimods.bibliocraft.util.lectern.OpenBookInLecternPacket;
 import com.github.minecraftschurlimods.bibliocraft.util.lectern.TakeLecternBookPacket;
 import com.github.minecraftschurlimods.bibliocraft.util.slot.ToggleableSlotSyncPacket;
+import io.github.livingtablectrl.seamkit.network.Payloads;
 import net.minecraft.core.BlockPos;
 import net.minecraft.data.BlockFamilies;
 import net.minecraft.data.BlockFamily;
@@ -40,28 +38,25 @@ import net.minecraft.world.level.block.entity.BeaconBlockEntity;
 import net.minecraft.world.level.block.entity.LecternBlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.WoodType;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import org.jetbrains.annotations.ApiStatus;
+
 
 public final class BCEventHandler {
     // @formatter:off
     @ApiStatus.Internal
     public static void init(IEventBus modBus) {
-        modBus.addListener(EventPriority.LOWEST, FMLCommonSetupEvent.class, BCEventHandler::commonSetup);
-        modBus.addListener(EntityAttributeCreationEvent.class,      BCEventHandler::entityAttributeCreation);
-        modBus.addListener(RegisterCapabilitiesEvent.class,         BCEventHandler::registerCapabilities);
-        modBus.addListener(RegisterPayloadHandlersEvent.class,      BCEventHandler::registerPayloadHandlers);
-        modBus.addListener(RegisterLockAndKeyBehaviorEvent.class,   BCEventHandler::registerLockAndKeyBehaviors);
-        modBus.addListener(RegisterBibliocraftWoodTypesEvent.class, BCEventHandler::registerBibliocraftWoodTypes);
-        NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.RightClickBlock.class, BCEventHandler::rightClickBlock);
+        modBus.addListener(EventPriority.LOWEST, BCEventHandler::commonSetup);
+        modBus.addListener(BCEventHandler::entityAttributeCreation);
+        modBus.addListener(BCEventHandler::registerLockAndKeyBehaviors);
+        modBus.addListener(BCEventHandler::registerBibliocraftWoodTypes);
+        // API-DIFF AD-L3: RegisterCapabilitiesEvent has no Forge 47 counterpart. The item handler is exposed by BCBlockEntity#getCapability behind exposesItemCapability() (the printing table opts out), and the iron printing table's fluid handler by PrintingTableBlockEntity#getCapability (ruling R5-28), so nothing is attached here.
+        MinecraftForge.EVENT_BUS.addListener(BCEventHandler::rightClickBlock);
     }
     // @formatter:on
 
@@ -73,27 +68,11 @@ public final class BCEventHandler {
         event.put(BCEntities.FANCY_ARMOR_STAND.get(), LivingEntity.createLivingAttributes().build());
     }
 
-    // @formatter:off
-    private static void registerCapabilities(RegisterCapabilitiesEvent event) {
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BCBlockEntities.BOOKCASE.get(),          BCBlockEntity::getItemCapability);
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BCBlockEntities.COOKIE_JAR.get(),        BCBlockEntity::getItemCapability);
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BCBlockEntities.DINNER_PLATE.get(),      BCBlockEntity::getItemCapability);
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BCBlockEntities.DISC_RACK.get(),         BCBlockEntity::getItemCapability);
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BCBlockEntities.DISPLAY_CASE.get(),      BCBlockEntity::getItemCapability);
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BCBlockEntities.FANCY_ARMOR_STAND.get(), BCBlockEntity::getItemCapability);
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BCBlockEntities.FANCY_CRAFTER.get(),     BCBlockEntity::getItemCapability);
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BCBlockEntities.LABEL.get(),             BCBlockEntity::getItemCapability);
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BCBlockEntities.POTION_SHELF.get(),      BCBlockEntity::getItemCapability);
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BCBlockEntities.SHELF.get(),             BCBlockEntity::getItemCapability);
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BCBlockEntities.SWORD_PEDESTAL.get(),    BCBlockEntity::getItemCapability);
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BCBlockEntities.TABLE.get(),             BCBlockEntity::getItemCapability);
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BCBlockEntities.TOOL_RACK.get(),         BCBlockEntity::getItemCapability);
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BCBlockEntities.TYPEWRITER.get(),        BCBlockEntity::getItemCapability);
-        event.registerBlock(Capabilities.FluidHandler.BLOCK, PrintingTableBlockEntity::getFluidCapability, BCBlocks.IRON_PRINTING_TABLE.get());
-    }
-
-    private static void registerPayloadHandlers(RegisterPayloadHandlersEvent event) {
-        event.registrar(BibliocraftApi.MOD_ID)
+    /** Called last in the mod constructor: Forge has no registration event, and the packet classes must not load before the registries exist. */
+    @ApiStatus.Internal
+    public static void registerPayloadHandlers() {
+        // API-DIFF AD-N5: Seam Kit's Payloads.registrar(namespace, protocolVersion) stands in for RegisterPayloadHandlersEvent#registrar(version); the version string stays the mod id.
+        Payloads.registrar(BibliocraftApi.MOD_ID, BibliocraftApi.MOD_ID)
                 .playToServer(BigBookSignPacket.TYPE,                 BigBookSignPacket.STREAM_CODEC,                 BigBookSignPacket::handle)
                 .playToServer(BigBookSyncPacket.TYPE,                 BigBookSyncPacket.STREAM_CODEC,                 BigBookSyncPacket::handle)
                 .playToServer(ClipboardSyncPacket.TYPE,               ClipboardSyncPacket.STREAM_CODEC,               ClipboardSyncPacket::handle)
@@ -137,7 +116,7 @@ public final class BCEventHandler {
      * Private helper for registering the vanilla variants.
      */
     private static void registerVanilla(RegisterBibliocraftWoodTypesEvent event, WoodType woodType, Block planks, BlockFamily family) {
-        event.register(BCUtil.mcLoc(woodType.name()), woodType, () -> BlockBehaviour.Properties.ofFullCopy(planks), BCUtil.mcLoc("block/" + woodType.name() + "_planks"), () -> family);
+        event.register(BCUtil.mcLoc(woodType.name()), woodType, () -> BlockBehaviour.Properties.copy(planks), BCUtil.mcLoc("block/" + woodType.name() + "_planks"), () -> family);
     }
 
     private static void rightClickBlock(PlayerInteractEvent.RightClickBlock event) {

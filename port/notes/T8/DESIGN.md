@@ -1,0 +1,14 @@
+# T8 design decisions (draft for the advisor)
+
+Facts checked: Forge 47.4.10 sources; Seam Kit docs/usage.md; seamkit apishape copies (BCEventHandler uses `Payloads.registrar(MOD_ID, MOD_ID)`).
+
+D1 Holders. Keep the custom holder classes' names and `<R, T extends R>` parameters (other tasks' files name them); inside, `DeferredHolder<R,T>` becomes `RegistryObject<T>` (Forge `RegistryObject` is NOT a `Holder` on 47). `DeferredBlock<X>`/`DeferredItem<X>` become `RegistryObject<X>`; `registerSimpleBlockItem`, `registerItem`, `registerSimpleItem` (NeoForge only) become `register(id, () -> new ...)` helpers in BCItems. `Properties.ofFullCopy(b)` -> `copy(b)`.
+D2 BCSoundEvents: `Holder<SoundEvent>` -> `RegistryObject<SoundEvent>`; consumers (T9-T14) change `.value()` to `.get()` (13 constants, about 15 uses).
+D3 Capabilities: `AttachCapabilitiesEvent<BlockEntity>` on the Forge bus; per BE type in the same 14-type list; the event fires inside the BlockEntity super-constructor, so the provider resolves the handler lazily and caches a `LazyOptional` per side (null + 6), invalidated through `event.addListener`. Fluid: the iron printing table only (as upstream), through the instance method `PrintingTableBlockEntity#getFluidCapability()` (T13 must return an `IFluidHandler`).
+D4 Data components: `Components.register(...)` in `BCDataComponents`, fields stay `Supplier<DataComponentType<T>>`; `BCRegistries.DATA_COMPONENTS` is dropped (no game registry). `SeamLoot.enableCopyComponents()` and `Payloads.registrar(MOD_ID, MOD_ID)` run in the constructor (the registrar before the first RegisterEvent).
+D5 Config: `ForgeConfigSpec`; `.gameRestart()` has no Forge counterpart (flag only, not in the file): omitted with an API-DIFF note. Keys unchanged.
+D6 Menus: `IForgeMenuType.create(X::new)` (same `(int, Inventory, FriendlyByteBuf)` shape).
+D7 Wood-type registry and Lock-and-key events: Forge `Event` + `IModBusEvent`, posted with `ModLoader.get().postEvent`, `SequencedMap` -> `LinkedHashMap` (Java 17).
+D8 BCRecipes: 1.20.1 `RecipeSerializer` is Gson based (`fromJson(id, json)` / `fromNetwork(id, buf)`), and 1.20.1 `Recipe` needs `getId()`; upstream's 1.21 recipes hold no id. Proposed: the helper `serializer(codec, streamCodec)` keeps its parameters and gains a way to give the parsed recipe its id (contract with T13).
+D9 The sword pedestal item must implement `DyeableLeatherItem` (plan ruling 4) and `Components.registerDefault` throws for the vanilla DYED_COLOR type; BCItems is mine, the item class belongs to T10's package.
+D10 API source set: `FMLLoader.getGameLayer()`/`FMLEnvironment.production`/`Lazy` exist on Forge 47 (net.minecraftforge); datagen API (`BlockLootTableProvider`, `RecipeOutput` -> `Consumer<FinishedRecipe>`, tag providers with `ExistingFileHelper`) is ported against 1.20.1 vanilla datagen.
