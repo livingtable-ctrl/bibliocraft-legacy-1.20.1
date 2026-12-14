@@ -172,7 +172,7 @@ public abstract class BCBlockEntity extends BlockEntity implements Container {
         super.invalidateCaps();
         for (int i = 0; i < itemCaps.length; i++) {
             if (itemCaps[i] != null) {
-                itemCaps[i].invalidate();
+                if (itemCaps[i] != LazyOptional.empty()) itemCaps[i].invalidate(); // never the shared empty singleton
                 itemCaps[i] = null;
             }
         }

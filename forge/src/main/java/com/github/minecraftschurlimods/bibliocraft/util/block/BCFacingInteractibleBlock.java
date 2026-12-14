@@ -31,11 +31,10 @@ public abstract class BCFacingInteractibleBlock extends BCFacingEntityBlock {
     public abstract int lookingAtSlot(BlockState state, BlockHitResult hit);
 
     @Override
-    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) { // API-DIFF AD-I1
-        ItemStack stack = player.getItemInHand(hand);
+    public InteractionResult use(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) { // API-DIFF AD-I1
         if (player.isSecondaryUseActive()) return InteractionResult.PASS;
         if (!canAccessFromDirection(state, hit.getDirection()))
-            return super.use(state, level, pos, player, hand, hit);
+            return super.use(stack, state, level, pos, player, hand, hit);
         int slot = lookingAtSlot(state, hit);
         if (slot != -1) {
             BlockEntity blockEntity = level.getBlockEntity(pos);
@@ -50,7 +49,7 @@ public abstract class BCFacingInteractibleBlock extends BCFacingEntityBlock {
                 }
             }
         }
-        return super.use(state, level, pos, player, hand, hit);
+        return super.use(stack, state, level, pos, player, hand, hit);
     }
 
     /**

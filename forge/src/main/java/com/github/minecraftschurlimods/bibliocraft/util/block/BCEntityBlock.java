@@ -54,9 +54,31 @@ public abstract class BCEntityBlock extends BCWaterloggedBlock implements Entity
         }
     }
 
+    /**
+     * The two phases of 1.21's interaction, in the order of its ServerPlayerGameMode: useItemOn for either hand, then, when that
+     * passes to the default and the hand is the main hand, useWithoutItem. Subclasses override the two phases (the use overloads that take a stack, or no hand), never this method.
+     */
     @Override
-    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) { // API-DIFF AD-I1
+    public final InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) { // API-DIFF AD-I1
+        InteractionResult result = use(player.getItemInHand(hand), state, level, pos, player, hand, hit);
+        if (result != InteractionResult.PASS) return result; // PASS stands for 1.21's PASS_TO_DEFAULT_BLOCK_INTERACTION
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS; // 1.21 calls useWithoutItem for the main hand only
+        return use(state, level, pos, player, hit);
+    }
+
+    /**
+     * First phase (1.21's useItemOn): the interaction with the stack in the given hand.
+     *
+     * @return PASS for 1.21's PASS_TO_DEFAULT_BLOCK_INTERACTION (the default is {@link #use(BlockState, Level, BlockPos, Player, BlockHitResult)}), otherwise the result.
+     */
+    protected InteractionResult use(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) { // API-DIFF AD-I1
+        return InteractionResult.PASS;
+    }
+
+    /**
+     * Second phase (1.21's useWithoutItem): the interaction without regard to the stack; opens the menu.
+     */
+    protected InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) { // API-DIFF AD-I1
         if (player.isSecondaryUseActive()) return InteractionResult.PASS;
         BCUtil.openBEMenu(player, level, pos);
         return InteractionResult.SUCCESS;
