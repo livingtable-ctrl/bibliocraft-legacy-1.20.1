@@ -58,6 +58,8 @@ export function checkOverrides(files) { // files: [{name, text}] every Java file
   const problems = [];
   for (const f of files) {
     const t = strip(f.text);
+    const getCap = body(t, 'getCapability');
+    if (getCap !== null && /\bITEM_HANDLER\b/.test(getCap)) problems.push(`${f.name}: getCapability must not handle ITEM_HANDLER (only BCBlockEntity does, behind exposesItemCapability())`); // cond:no-item-handler-elsewhere
     if (!/\bexposesItemCapability\s*\(/.test(t)) continue;
     const b = body(t, 'exposesItemCapability');
     const printing = path.basename(f.name) === ALLOWED_OVERRIDE;
@@ -86,6 +88,7 @@ function check() {
 function control() {
   const util = readPort(UTIL), be = readPort(BE);
   const printing = 'class PrintingTableBlockEntity { protected boolean exposesItemCapability() { return false; } }';
+  const fluidPrinting = 'class PrintingTableBlockEntity { protected boolean exposesItemCapability() { return false; } public <T> LazyOptional<T> getCapability(Capability<T> cap, Direction side) { if (cap == ForgeCapabilities.FLUID_HANDLER) return tank.cast(); return super.getCapability(cap, side); } }';
   const cases = [
     ['the clean source passes', checkUtil(util).length === 0 && checkBlockEntity(be).length === 0 && checkOverrides([{ name: `x/${ALLOWED_OVERRIDE}`, text: printing }]).length === 0],
         ['an entity lookup that is not guarded (an insert aimed at a zombie)', checkUtil(util.replace(/if \(!\(entity instanceof ContainerEntity\)\) continue;[^\n]*/, '')).length > 0],
@@ -98,11 +101,13 @@ function control() {
     ['getCapability that ignores the hook', checkBlockEntity(be.replace(/ && exposesItemCapability\(\)/, '')).length > 0],
     ['no getCapability', checkBlockEntity(be.replace(/getCapability\(/g, 'getOtherThing(')).length > 0],
     ['an override that returns true in the printing table', checkOverrides([{ name: `x/${ALLOWED_OVERRIDE}`, text: printing.replace('false', 'true') }]).length > 0],
+    ['a getCapability that hands out ITEM_HANDLER, outside BCBlockEntity', checkOverrides([{ name: `x/${ALLOWED_OVERRIDE}`, text: fluidPrinting.replace('FLUID_HANDLER', 'ITEM_HANDLER') }]).length > 0],
+    ['the legitimate printing table (FLUID_HANDLER, super for the rest, hook returns false) passes', checkOverrides([{ name: `x/${ALLOWED_OVERRIDE}`, text: fluidPrinting }]).length === 0],
     ['an override in another class', checkOverrides([{ name: 'x/ShelfBlockEntity.java', text: printing }]).length > 0],
   ];
   const bad = cases.filter(([, ok]) => !ok);
   if (bad.length) { for (const [n] of bad) console.log(`CONTROL MISSED ${n}`); console.log(`CONTROL FAILED ${bad.length} of ${cases.length}`); process.exit(1); }
-  console.log(`CONTROL OK ${cases.length}/${cases.length} planted faults caught`);
+  console.log(`CONTROL OK ${cases.length}/${cases.length} cases (planted faults caught, clean sources pass)`);
 }
 
 if (process.argv.includes('--control')) control();
