@@ -17,8 +17,11 @@ import java.util.List;
  * An undyed stack is the default (green) colour and carries no colour tag, like a 1.21 stack whose component equals the default.
  */
 public class SwordPedestalItem extends BlockItem implements DyeableLeatherItem {
-    /** The default colour as an RGB int, see {@link #rgb(DyeColor)}. */
-    public static final int DEFAULT_RGB = rgb(DyeColor.GREEN);
+    /**
+     * The default colour with its opaque alpha byte, {@code 0xFF5E7C16}, like 1.21.1's {@code SwordPedestalBlock.DEFAULT_COLOR} (ruling R6-3). The name is kept for the other tasks that read it.
+     * An undyed stack carries no colour tag and reads this value; colours are compared exactly, alpha byte included, never masked.
+     */
+    public static final int DEFAULT_RGB = argb(DyeColor.GREEN);
 
     public SwordPedestalItem(Block block, Properties properties) {
         super(block, properties);

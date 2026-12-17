@@ -5,6 +5,10 @@
 //   node tools/port-helper/compare/ids.mjs --control
 // With none of the three kind flags, all three are checked.
 //
+// Design note (ruling R6-4): the registration count is deliberately broad. Any `.register*(` call in a port-only owned file, or more of them in a twin file outside init/ than upstream has,
+//   is reported, so it also counts calls that register no registry entry (a client event.register, MenuScreens.register, an event-bus register). It fails closed. A hit like that in a LATER
+//   task's files is a known, accepted false alarm: bring it to the coordinator, who rules. A false alarm on T8's own tree would still be a finding (there is none).
+//
 // registry: per init/** class, the first string literal of every top-level declaration statement (`BOOKCASE = woodenBlock("bookcase", ...)`),
 //   written `<Class>:<id>`; `registerSimpleBlockItem(BCBlocks.X)` takes the id of BCBlocks.X.
 // config:   the names given to define*/push calls of BCConfig.
