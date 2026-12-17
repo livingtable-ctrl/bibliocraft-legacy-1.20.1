@@ -9,6 +9,8 @@
 // build/logs/<task>-<gradle task name>.log and reports the peak.
 // SEAM_CLAIMS_DIR (claim folder, default ../../../coordination) is a real setting (worktrees). SEAM_FREE_MB (free RAM) and SEAM_GRADLE_CMD (the Gradle
 // command) are test overrides, honoured only when --test-overrides is given (the controls do).
+// Accepted by design: the log writer keeps the unterminated tail of each stream in memory until its next newline. Gradle ends its lines with a newline when its output is not a terminal,
+// and the buffer is bounded by one run's output, so it cannot grow without limit in practice (review round 3, I2).
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
