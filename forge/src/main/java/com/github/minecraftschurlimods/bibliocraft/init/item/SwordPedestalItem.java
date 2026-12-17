@@ -68,7 +68,9 @@ public class SwordPedestalItem extends BlockItem implements DyeableLeatherItem {
     /**
      * 1.21.1 shows the colour line for every pedestal, because the default {@code DYED_COLOR} component is always present. 1.20.1's vanilla code prints that line only for a stack with a colour tag,
      * after the enchantment lines and before the lore (ruling R6-6), and hides it with the DYE hide flag only. This handler adds it for an undyed pedestal at the same place:
-     * before the lore lines and the advanced extras (item id and tag count), which are the only lines a pedestal has after it. Client side only: the event never fires on a server.
+     * before the lore lines and the advanced extras (item id and tag count). The listener runs first (HIGHEST), so the position is counted from the end of the vanilla lines.
+     * Accepted difference: a stack edited by command or NBT that also has attribute modifiers, Unbreakable, CanDestroy or CanPlaceOn lines (vanilla puts those after the lore), or a lore entry that fails to parse,
+     * gets the line a few lines too early. A pedestal cannot get any of them in survival. The handler is safe on a server and does nothing useful there.
      */
     @ApiStatus.Internal
     public static void onTooltip(ItemTooltipEvent event) {
@@ -81,7 +83,7 @@ public class SwordPedestalItem extends BlockItem implements DyeableLeatherItem {
         boolean advanced = event.getFlags().isAdvanced();
         int lore = display != null ? display.getList("Lore", 8).size() : 0;
         int trailing = lore + (advanced ? 1 + (stack.hasTag() ? 1 : 0) : 0);
-        int index = Math.max(1, tooltip.size() - trailing);
+        int index = Math.min(tooltip.size(), Math.max(1, tooltip.size() - trailing));
         tooltip.add(index, advanced
                 ? Component.translatable("item.color", colorText(DEFAULT_RGB)).withStyle(ChatFormatting.GRAY)
                 : Component.translatable("item.dyed").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
