@@ -218,7 +218,7 @@ function lineWriter(sink) {
       if (i >= 0) { sink.write(rest.subarray(0, i + 1)); rest = rest.subarray(i + 1); } // cond:whole-lines
     },
     end() {
-      if (rest.length) sink.write(Buffer.concat([rest, Buffer.from('\n')]));
+      if (rest.length) sink.write(Buffer.concat([rest, Buffer.from('\n')])); // cond:flush-tail
       rest = Buffer.alloc(0);
     },
   };
@@ -314,14 +314,23 @@ function controlClaimRam() {
     // whole lines in the log: a stub writes a partial stderr line, then (a later chunk) a stdout "> Task" line, then the rest of the stderr line;
     // the label must start its own line and the partial line must come out joined, never split by the other stream
     const js = path.join(dir, 'chunky.cjs');
-    // 500 ms after the label the stub reads the log and prints SAW-LABEL only if the label is already in it: lines must reach the log as they arrive
-    fs.writeFileSync(js, "const fs=require('fs');process.stderr.write('error: partial');setTimeout(()=>{process.stdout.write('> Task :forge:compileJava\\n');setTimeout(()=>{let t='';try{t=fs.readFileSync(" + JSON.stringify(logPath) + ",'utf8')}catch(e){}if(t.includes('> Task :forge:compileJava\\n'))process.stdout.write('SAW-LABEL\\n');setTimeout(()=>process.stderr.write(' rest\\n'),200);},500);},300);");
+    // the stub polls the log (every 50 ms, up to 10 s): SAW-LABEL is printed only if the label line is already in the log, so lines must reach it as they arrive;
+    // ' rest' follows only once SAW-LABEL is in the log, and TAIL (no newline) goes last, so the flush at close is tested too
+    fs.writeFileSync(js, [
+      "const fs=require('fs');const LOG=" + JSON.stringify(logPath) + ";",
+      "const has=(t)=>{try{return fs.readFileSync(LOG,'utf8').includes(t)}catch(e){return false}};",
+      "const waitFor=(t,cb,n=200)=>{if(has(t)||n<=0)return cb();setTimeout(()=>waitFor(t,cb,n-1),50)};",
+      "process.stderr.write('error: partial');",
+      "setTimeout(()=>{process.stdout.write('> Task :forge:compileJava\\n');",
+      "waitFor('> Task :forge:compileJava\\n',()=>{if(has('> Task :forge:compileJava\\n'))process.stdout.write('SAW-LABEL\\n');",
+      "waitFor('SAW-LABEL\\n',()=>{process.stderr.write(' rest\\n');setTimeout(()=>process.stdout.write('TAIL'),200);});});},300);",
+    ].join(''));
     const chunky = path.join(dir, process.platform === 'win32' ? 'chunky-gradle.cmd' : 'chunky-gradle.sh');
     if (process.platform === 'win32') fs.writeFileSync(chunky, `@echo off\r\n"${process.execPath}" "${js}"\r\n`);
     else { fs.writeFileSync(chunky, `#!/bin/sh\n"${process.execPath}" "${js}"\n`); fs.chmodSync(chunky, 0o755); }
     cliRun(chunky, claims, 30000);
     const chunkyLog = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8').replace(/\r\n/g, '\n') : '';
-    rec('the log holds whole lines only: a partial stderr line followed by a stdout "> Task" line leaves the label at the start of its own line and the stderr line unbroken', chunkyLog === '> Task :forge:compileJava\nSAW-LABEL\nerror: partial rest\n');
+    rec('the log holds whole lines only: a partial stderr line followed by a stdout "> Task" line leaves the label at the start of its own line and the stderr line unbroken', chunkyLog === '> Task :forge:compileJava\nSAW-LABEL\nerror: partial rest\nTAIL\n');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(logPath, { force: true }); }
   for (const r of results) console.log(r);
   console.log(pass === 6 ? 'CONTROL OK run-gradle 6/6' : `CONTROL FAILED run-gradle ${pass}/6`);
