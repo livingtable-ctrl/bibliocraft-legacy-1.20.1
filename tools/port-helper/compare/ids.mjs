@@ -5,6 +5,11 @@
 //   node tools/port-helper/compare/ids.mjs --control
 // With none of the three kind flags, all three are checked.
 //
+// Scope (ruling R6-5, owner: static scan scoped honestly; the T17 runtime registry gate is the complete check):
+//   SEEN: top-level UPPER_CASE declarations in init/ twin files (compared id by id); register-form counts in port-only owned files (any count is reported) and in twin files outside init/ (more than upstream is reported).
+//   NOT SEEN (accepted by design): registrations in method bodies or static helpers of init/ twins, RegisterEvent listeners there, lowercase-named fields, method references such as forEach(ITEMS::register),
+//   statically imported unqualified helpers, ids built by concatenation. This tool guards against mistakes in the listed forms; the T17 runtime gate is the complete check.
+//
 // Design note (ruling R6-4): the registration count is deliberately broad. Any `.register*(` call in a port-only owned file, or more of them in a twin file outside init/ than upstream has,
 //   is reported, so it also counts calls that register no registry entry (a client event.register, MenuScreens.register, an event-bus register). It fails closed. A hit like that in a LATER
 //   task's files is a known, accepted false alarm: bring it to the coordinator, who rules. A false alarm on T8's own tree would still be a finding (there is none).

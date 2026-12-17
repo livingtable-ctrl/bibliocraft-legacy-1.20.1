@@ -1,14 +1,14 @@
 package com.github.minecraftschurlimods.bibliocraft.init.item;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraftforge.event.entity.player.ItemTooltipEvent;
+import org.jetbrains.annotations.ApiStatus;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.DyeableLeatherItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -47,7 +47,7 @@ public class SwordPedestalItem extends BlockItem implements DyeableLeatherItem {
      * The text of the advanced tooltip's colour line for an undyed pedestal. 1.21.1 dye colours carry an opaque alpha byte, so the line reads
      * {@code #FF5E7C16} there (ruling R5-37). A dyed pedestal keeps the alpha byte of its stored colour: vanilla prints {@code #%06X} of the int, so pedestals Bibliocraft makes (stored with {@link #argb(DyeColor)}) read {@code #FFRRGGBB} and grid-dyed ones {@code #RRGGBB}, as on 1.21.1 (ruling R6-2).
      *
-     * @param rgb The colour as a plain RGB int.
+     * @param rgb A colour int; its alpha byte is forced opaque.
      * @return The colour as {@code #AARRGGBB} with an opaque alpha.
      */
     public static String colorText(int rgb) {
@@ -65,18 +65,25 @@ public class SwordPedestalItem extends BlockItem implements DyeableLeatherItem {
         return display != null && display.contains(TAG_COLOR, 99) ? display.getInt(TAG_COLOR) : DEFAULT_RGB;
     }
 
-    @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        super.appendHoverText(stack, level, tooltip, flag);
+    /**
+     * 1.21.1 shows the colour line for every pedestal, because the default {@code DYED_COLOR} component is always present. 1.20.1's vanilla code prints that line only for a stack with a colour tag,
+     * after the enchantment lines and before the lore (ruling R6-6), and hides it with the DYE hide flag only. This handler adds it for an undyed pedestal at the same place:
+     * before the lore lines and the advanced extras (item id and tag count), which are the only lines a pedestal has after it. Client side only: the event never fires on a server.
+     */
+    @ApiStatus.Internal
+    public static void onTooltip(ItemTooltipEvent event) {
+        ItemStack stack = event.getItemStack();
+        if (!(stack.getItem() instanceof SwordPedestalItem)) return;
         var display = stack.getTagElement(TAG_DISPLAY);
-        boolean hidden = stack.hasTag() && (stack.getTag().getInt("HideFlags") & ItemStack.TooltipPart.DYE.getMask()) != 0; // vanilla's own check for a dyed stack
-        if (!hidden && (display == null || !display.contains(TAG_COLOR, 99))) {
-            // 1.21 shows this line for every pedestal because the default component is always present.
-            if (flag.isAdvanced()) {
-                tooltip.add(Component.translatable("item.color", colorText(DEFAULT_RGB)).withStyle(net.minecraft.ChatFormatting.GRAY));
-            } else {
-                tooltip.add(Component.translatable("item.dyed").withStyle(net.minecraft.ChatFormatting.GRAY, net.minecraft.ChatFormatting.ITALIC));
-            }
-        }
+        if (display != null && display.contains(TAG_COLOR, 99)) return; // vanilla prints its own line for a dyed stack
+        if (stack.hasTag() && (stack.getTag().getInt("HideFlags") & ItemStack.TooltipPart.DYE.getMask()) != 0) return;
+        List<Component> tooltip = event.getToolTip();
+        boolean advanced = event.getFlags().isAdvanced();
+        int lore = display != null ? display.getList("Lore", 8).size() : 0;
+        int trailing = lore + (advanced ? 1 + (stack.hasTag() ? 1 : 0) : 0);
+        int index = Math.max(1, tooltip.size() - trailing);
+        tooltip.add(index, advanced
+                ? Component.translatable("item.color", colorText(DEFAULT_RGB)).withStyle(ChatFormatting.GRAY)
+                : Component.translatable("item.dyed").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
     }
 }

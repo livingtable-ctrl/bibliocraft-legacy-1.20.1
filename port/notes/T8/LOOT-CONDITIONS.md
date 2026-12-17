@@ -4,7 +4,7 @@ Code: init/LootTableConditions.java (registered in BCEventHandler.init on the Fo
 
 Classes and lines relied on (Forge 47.4.10 sources jar, Minecraft 1.20.1):
 - ReloadableServerResources#loadResources (lines 74-78): creates the resources, `listeners.addAll(ForgeEventFactory.onResourceReload(...))` posts AddReloadListenerEvent, then `SimpleReloadInstance.create(...)` calls `reload(...)` of each listener in list order on the calling thread.
-- LootDataManager#reload (lines 37-46) and scheduleElementParse (lines 49-61): the vanilla listener is called FIRST and runs scanDirectory and `LootDataType#deserialize` for every table inside `CompletableFuture.runAsync(..., backgroundExecutor)`.
+- LootDataManager#reload (lines 37-46) and scheduleElementParse (lines 49-61): the vanilla listener (second of the five vanilla ones: tags, loot, recipes, functions, advancements; so before every mod listener) runs scanDirectory and `LootDataType#deserialize` for every table inside `CompletableFuture.runAsync(..., backgroundExecutor)`.
 - ForgeHooks#getLootTableDeserializer (lines 844-858) and loadLootTable (861-893): `gson.fromJson` first, then, for a table that is not from a world datapack (`!custom`), `ForgeEventFactory.loadLootTable` posts LootTableLoadEvent from that background task.
 - ForgeEventFactory#loadLootTable (713-719): a cancelled event returns `LootTable.EMPTY`.
 - LootTableLoadEvent: cancelable, server side only; world-save datapack tables do not fire it.

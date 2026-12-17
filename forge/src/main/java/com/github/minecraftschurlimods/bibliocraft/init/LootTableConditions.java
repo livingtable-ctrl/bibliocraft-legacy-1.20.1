@@ -30,7 +30,7 @@ import java.util.concurrent.TimeoutException;
  * <p>
  * Ordering (Forge 47.4.10): {@code ReloadableServerResources#loadResources} creates the resources, posts {@link AddReloadListenerEvent}, then
  * {@code SimpleReloadInstance.create} calls {@code reload(...)} of every listener one after the other on the calling thread.
- * {@code LootDataManager#reload} (a vanilla listener, called first) schedules its parsing on the background executor, and
+ * {@code LootDataManager#reload} (a vanilla listener, second of the five vanilla ones and so before every mod listener) schedules its parsing on the background executor, and
  * {@code ForgeHooks#loadLootTable} fires {@link LootTableLoadEvent} from those background tasks. Because the parse tasks can start before this class's listener
  * is reached, the event handler waits on a future that this class's listener completes with the reload's {@link ResourceManager}: the future is replaced in
  * {@link #onAddReloadListeners(AddReloadListenerEvent)} (before any {@code reload(...)} call) and completed in {@code reload(...)} on the calling thread,
