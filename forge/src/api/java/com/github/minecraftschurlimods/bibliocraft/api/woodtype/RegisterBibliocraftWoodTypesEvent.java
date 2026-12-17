@@ -4,23 +4,23 @@ import net.minecraft.data.BlockFamily;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.WoodType;
-import net.neoforged.bus.api.Event;
-import net.neoforged.fml.event.IModBusEvent;
+import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.fml.event.IModBusEvent;
 import org.jetbrains.annotations.ApiStatus;
 
-import java.util.SequencedMap;
+import java.util.Map;
 import java.util.function.Supplier;
 
 /**
  * Register your own {@link BibliocraftWoodType}s here.
  * <p>
- * This event is not cancelable. This event is fired on the {@link net.neoforged.fml.common.EventBusSubscriber.Bus#MOD mod event bus}.
+ * This event is not cancelable. This event is fired on the {@link net.minecraftforge.fml.common.Mod.EventBusSubscriber.Bus#MOD mod event bus}.
  */
 public class RegisterBibliocraftWoodTypesEvent extends Event implements IModBusEvent {
-    private final SequencedMap<ResourceLocation, BibliocraftWoodType> values;
+    private final Map<ResourceLocation, BibliocraftWoodType> values;
 
     @ApiStatus.Internal
-    public RegisterBibliocraftWoodTypesEvent(SequencedMap<ResourceLocation, BibliocraftWoodType> values) {
+    public RegisterBibliocraftWoodTypesEvent(Map<ResourceLocation, BibliocraftWoodType> values) {
         this.values = values;
     }
 

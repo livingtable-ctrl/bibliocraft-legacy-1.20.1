@@ -119,6 +119,7 @@ configurations {
 
 def modDataImplementation = obfuscation.createRemappingConfiguration(configurations.dataImplementation)
 def modTestImplementation = obfuscation.createRemappingConfiguration(configurations.testImplementation)
+def modApiImplementation = obfuscation.createRemappingConfiguration(configurations.apiImplementation)
 def modDataRuntime = obfuscation.createRemappingConfiguration(configurations.dataRuntimeOnly)
 
 configurations {
@@ -145,6 +146,9 @@ dependencies {
     seamkitFabric "io.github.livingtable-ctrl:seamkit-fabric:${seamkit_version}"
     add(modDataImplementation.name, "io.github.livingtable-ctrl:seamkit-forge:${seamkit_version}")
     add(modTestImplementation.name, "io.github.livingtable-ctrl:seamkit-forge:${seamkit_version}")
+    // The api source set uses Seam Kit (Ids) and the JetBrains annotations, the same versions the main source set gets.
+    add(modApiImplementation.name, "io.github.livingtable-ctrl:seamkit-forge:${seamkit_version}")
+    apiCompileOnly "org.jetbrains:annotations:23.0.0"
 
     // JEI 15.75.0.244: API at compile time only, the full mod in dev runs.
     modCompileOnly "mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}"

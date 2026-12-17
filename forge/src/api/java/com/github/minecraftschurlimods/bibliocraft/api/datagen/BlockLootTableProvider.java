@@ -1,23 +1,22 @@
 package com.github.minecraftschurlimods.bibliocraft.api.datagen;
 
-import com.mojang.serialization.Codec;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.minecraft.Util;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.RandomSequence;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.RandomSupport;
+import net.minecraft.world.level.storage.loot.LootDataType;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
-import net.neoforged.neoforge.common.conditions.ConditionalOps;
-import net.neoforged.neoforge.common.conditions.ICondition;
-import net.neoforged.neoforge.common.conditions.WithConditions;
+import net.minecraftforge.common.crafting.CraftingHelper;
+import net.minecraftforge.common.crafting.conditions.ICondition;
 import org.apache.commons.lang3.Validate;
 
 import java.util.ArrayList;
@@ -25,27 +24,25 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 /**
  * An adaptation of {@link net.minecraft.data.loot.LootTableProvider} and {@link net.minecraft.data.loot.BlockLootSubProvider} that is optimized to Bibliocraft's needs.
- * Among other features, this class eliminates the sub provider abstraction layer and natively supports data load conditions.
+ * Among other features, this class eliminates the sub provider abstraction layer and supports data load conditions: they are written under the {@code forge:conditions} key. Forge 47 does not read that key on loot tables itself; Bibliocraft evaluates it at load time (see {@code LootTableConditions}), so a table whose conditions fail is emptied, not left out as on 1.21.1.
  * If you are an addon developer, you should rarely need to interact with this class outside of the two {@code add()} methods.
  */
 public abstract class BlockLootTableProvider implements DataProvider {
-    private static final Codec<Optional<WithConditions<LootTable>>> CONDITIONAL_CODEC = ConditionalOps.createConditionalCodecWithConditions(LootTable.DIRECT_CODEC);
     private final CompletableFuture<HolderLookup.Provider> registries;
     private final PackOutput.PathProvider pathProvider;
-    private final Map<ResourceKey<LootTable>, WithConditionsBuilder<LootTable.Builder>> map = new HashMap<>();
+    private final Map<ResourceLocation, WithConditionsBuilder<LootTable.Builder>> map = new HashMap<>();
 
     /**
      * @param output     The {@link PackOutput} to use.
      * @param registries The {@link HolderLookup.Provider} to use.
      */
     public BlockLootTableProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> registries) {
-        this.pathProvider = output.createRegistryElementsPathProvider(Registries.LOOT_TABLE);
+        this.pathProvider = output.createPathProvider(PackOutput.Target.DATA_PACK, "loot_tables");
         this.registries = registries;
     }
 
@@ -68,7 +65,7 @@ public abstract class BlockLootTableProvider implements DataProvider {
         generate();
         Map<RandomSupport.Seed128bit, ResourceLocation> seeds = new Object2ObjectOpenHashMap<>();
         return CompletableFuture.allOf(map.entrySet().stream().map(entry -> {
-            ResourceLocation location = entry.getKey().location();
+            ResourceLocation location = entry.getKey();
             ResourceLocation sequence = seeds.put(RandomSequence.seedForKey(location), location);
             if (sequence != null) {
                 Util.logAndPauseIfInIde("Loot table random sequence seed collision on " + sequence + " and " + location);
@@ -76,9 +73,15 @@ public abstract class BlockLootTableProvider implements DataProvider {
             WithConditions<LootTable> conditional = entry.getValue()
                     .map(builder -> builder.setRandomSequence(location).setParamSet(LootContextParamSets.BLOCK).build())
                     .build();
-            return conditional.conditions().isEmpty()
-                    ? DataProvider.saveStable(output, provider, LootTable.DIRECT_CODEC, conditional.carrier(), pathProvider.json(location))
-                    : DataProvider.saveStable(output, provider, CONDITIONAL_CODEC, Optional.of(conditional), pathProvider.json(location));
+            // API-DIFF AD-L1 vanished: CONDITIONAL_CODEC
+            // API-DIFF AD-L1: 1.20.1 loot tables have no codec and no data load conditions in vanilla; the table is serialized with the loot table Gson and the conditions are written as a `forge:conditions` array (CraftingHelper), the key 1.21.1's `neoforge:conditions` becomes, and Bibliocraft's LootTableConditions evaluates it on load.
+            JsonElement json = LootDataType.TABLE.parser().toJsonTree(conditional.carrier());
+            if (!conditional.conditions().isEmpty()) {
+                JsonArray conditions = new JsonArray();
+                conditional.conditions().forEach(condition -> conditions.add(CraftingHelper.serialize(condition)));
+                json.getAsJsonObject().add("forge:conditions", conditions);
+            }
+            return DataProvider.saveStable(output, json, pathProvider.json(location));
         }).toArray(CompletableFuture[]::new));
     }
 
@@ -111,11 +114,21 @@ public abstract class BlockLootTableProvider implements DataProvider {
     }
 
     /**
-     * A variant of {@link WithConditions.Builder} that has a {@link WithConditionsBuilder#map(Function) map} operation and does no validation on whether there are actually conditions added to the builder.
+     * Stands in for NeoForge's {@code WithConditions}: an object and the data load conditions it needs.
+     *
+     * @param conditions The conditions.
+     * @param carrier    The object the conditions apply to.
+     * @param <T>        The type of the object.
+     */
+    public record WithConditions<T>(List<ICondition> conditions, T carrier) {
+    }
+
+    /**
+     * A builder for {@link WithConditions}, standing in for NeoForge's {@code WithConditions.Builder}. It has a {@link WithConditionsBuilder#map(Function) map} operation and does no validation on whether there are actually conditions added to the builder.
      *
      * @param <T> The wrapped builder's type.
      */
-    public static class WithConditionsBuilder<T> extends WithConditions.Builder<T> {
+    public static class WithConditionsBuilder<T> {
         private final List<ICondition> conditions = new ArrayList<>();
         private T carrier;
 

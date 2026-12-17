@@ -13,6 +13,11 @@ import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.level.Level;
 
 public class BigBookCloningRecipe extends CustomRecipe {
+    // CONTRACT R5-35 (T8 stub; T12 or T13 keep this signature)
+    public BigBookCloningRecipe(net.minecraft.resources.ResourceLocation id, CraftingBookCategory category) {
+        super(id, category);
+    }
+
     public BigBookCloningRecipe(CraftingBookCategory category) {
         super(category);
     }

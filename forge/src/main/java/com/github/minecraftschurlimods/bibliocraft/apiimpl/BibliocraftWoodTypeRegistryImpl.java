@@ -4,16 +4,17 @@ import com.github.minecraftschurlimods.bibliocraft.api.woodtype.BibliocraftWoodT
 import com.github.minecraftschurlimods.bibliocraft.api.woodtype.BibliocraftWoodTypeRegistry;
 import com.github.minecraftschurlimods.bibliocraft.api.woodtype.RegisterBibliocraftWoodTypesEvent;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.fml.ModLoader;
+import net.minecraftforge.fml.ModLoader;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.SequencedMap;
+import java.util.Map;
 
 public final class BibliocraftWoodTypeRegistryImpl implements BibliocraftWoodTypeRegistry {
-    private final SequencedMap<ResourceLocation, BibliocraftWoodType> values;
+    private final Map<ResourceLocation, BibliocraftWoodType> values;
     private boolean loaded = false;
 
     @ApiStatus.Internal
@@ -23,9 +24,9 @@ public final class BibliocraftWoodTypeRegistryImpl implements BibliocraftWoodTyp
 
     @ApiStatus.Internal
     public void register() {
-        SequencedMap<ResourceLocation, BibliocraftWoodType> registrar = new LinkedHashMap<>();
-        ModLoader.postEvent(new RegisterBibliocraftWoodTypesEvent(registrar));
-        registrar.sequencedEntrySet()
+        Map<ResourceLocation, BibliocraftWoodType> registrar = new LinkedHashMap<>();
+        ModLoader.get().postEvent(new RegisterBibliocraftWoodTypesEvent(registrar));
+        registrar.entrySet()
                 .stream()
                 .sorted((a, b) -> compareRLMinecraftFirst(a.getKey(), b.getKey()))
                 .forEach(e -> values.put(e.getKey(), e.getValue()));
@@ -44,7 +45,7 @@ public final class BibliocraftWoodTypeRegistryImpl implements BibliocraftWoodTyp
     public Collection<BibliocraftWoodType> getAll() {
         if (!loaded)
             throw new IllegalStateException("Tried to access BibliocraftWoodTypeRegistry#getAll() before registration was done!");
-        return values.sequencedValues();
+        return Collections.unmodifiableCollection(values.values());
     }
 
     private static int compareRLMinecraftFirst(ResourceLocation a, ResourceLocation b) {

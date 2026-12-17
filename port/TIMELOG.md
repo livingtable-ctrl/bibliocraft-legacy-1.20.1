@@ -36,8 +36,8 @@ Built by `node tools/port-helper/timelog/timelog.mjs aggregate` from `port/timel
 | L7 | 0 | 0 | 0 | 0 | 0 |
 | L8 | 0 | 0 | 0 | 0 | 0 |
 | X1 | 0 | 0 | 0 | 0 | 0 |
-| OTHER | 37 | 431 | 1 | 0 | 430 |
-| Total | 40 | 434 | 4 | 0 | 430 |
+| OTHER | 49 | 594 | 1 | 0 | 593 |
+| Total | 52 | 597 | 4 | 0 | 593 |
 
 ## Minutes per task
 
@@ -50,3 +50,4 @@ Built by `node tools/port-helper/timelog/timelog.mjs aggregate` from `port/timel
 | T5 | 5 | 24 |
 | T6 | 5 | 124 |
 | T7 | 15 | 49 |
+| T8 | 12 | 163 |
