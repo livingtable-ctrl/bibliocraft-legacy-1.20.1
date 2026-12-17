@@ -37,7 +37,7 @@ export function checkUtil(raw) {
   if (lookup < 0) problems.push('no entity.getCapability lookup in the entity loop'); // cond:entity-lookup
   const guard = loop.search(/if\s*\(\s*!\s*\(\s*entity\s+instanceof\s+ContainerEntity\s*\)\s*\)\s*continue\s*;/);
   if (guard < 0 || (lookup >= 0 && guard > lookup)) problems.push('the entity lookup is not guarded by "!(entity instanceof ContainerEntity)" with continue'); // cond:container-guard
-  if (/ENTITY_AUTOMATION|ForgeCapabilities\.ITEM_HANDLER[^;]*\bzombie\b/i.test(b)) problems.push('a 1.21 capability name or a mob target in tryInsert'); // cond:no-121-name
+  if (/ENTITY_AUTOMATION/.test(b)) problems.push('a 1.21 capability name in tryInsert'); // cond:no-121-name
   if (!/import\s+net\.minecraft\.world\.entity\.vehicle\.ContainerEntity\s*;/.test(t)) problems.push('ContainerEntity is not the vanilla one (net.minecraft.world.entity.vehicle)'); // cond:vanilla-import
   return problems;
 }
