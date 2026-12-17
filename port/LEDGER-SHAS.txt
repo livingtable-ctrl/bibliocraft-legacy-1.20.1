@@ -3,7 +3,7 @@
 ac772bf62f0397ab79ffb762ebdd913d1c2536d9629ad9f4b6bd9e3a58e118be  tasks/T3-override-lint/GATES.md
 e078f739c52ea4369968a4fe2e400e637ef635fd8dec3a144dbd7009d1f7e260  tasks/T4-resource-script/GATES.md
 d1a1f835f94c6d961d179918f4778b8521e03b440f8ea3da95914fa24c6e5340  tasks/T5-timelog/GATES.md
-10c7b0234ffe3a0e40cbd68c6d7cd532bd623177f67e43f46c8822c663d7867e  tasks/T6-compare-tools/GATES.md
+7af5dede0be8ff68d3c0f495622e422efe75e3cae25ab89d5c87b65c75507f83  tasks/T6-compare-tools/GATES.md
 042fbf80fef3fd1527b5c7d584026b48f8306dfe482f450c6dbddda06274c7dc  tasks/T7-helper-sweep/GATES.md
 89c2da353b2453bf54e073d7d9d97707c7de0a1ad65b16fb6a68d84c3306185c  tasks/T8-registration-glue/GATES.md
 8831a2065ddbf44d51277ffd87adc29b65c0069d30dfa6b8a68e5684a897a8d3  tasks/T9-base-classes/GATES.md
