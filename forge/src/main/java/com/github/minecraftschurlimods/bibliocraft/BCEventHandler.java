@@ -58,7 +58,6 @@ public final class BCEventHandler {
         modBus.addListener(BCEventHandler::registerBibliocraftWoodTypes);
         // API-DIFF AD-L3: RegisterCapabilitiesEvent has no Forge 47 counterpart. The item handler is exposed by BCBlockEntity#getCapability behind exposesItemCapability() (the printing table opts out), and the iron printing table's fluid handler by PrintingTableBlockEntity#getCapability (ruling R5-28), so nothing is attached here.
         MinecraftForge.EVENT_BUS.addListener(BCEventHandler::rightClickBlock);
-        MinecraftForge.EVENT_BUS.addListener(com.github.minecraftschurlimods.bibliocraft.init.item.SwordPedestalItem::onTooltip);
         MinecraftForge.EVENT_BUS.addListener(LootTableConditions::onAddReloadListeners);
         MinecraftForge.EVENT_BUS.addListener(LootTableConditions::onLootTableLoad);
     }

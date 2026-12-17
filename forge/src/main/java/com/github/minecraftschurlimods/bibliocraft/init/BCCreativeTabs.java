@@ -67,8 +67,8 @@ public interface BCCreativeTabs {
                 output.accept(BCItems.IRON_PRINTING_TABLE.get());
                 for (DyeColor color : DyeColor.values()) {
                     ItemStack stack = new ItemStack(BCItems.SWORD_PEDESTAL.get());
-                    // API-DIFF AD-C2: plain green carries no colour tag, as a 1.21 stack equal to the default component does
-                    if (color != DyeColor.GREEN) ((SwordPedestalItem) stack.getItem()).setColor(stack, SwordPedestalItem.rgb(color));
+                    // API-DIFF AD-C2: plain green carries no colour tag, as a 1.21 stack equal to the default component does. The other colours keep 1.21's opaque alpha byte (ruling R6-2), so vanilla's advanced tooltip prints #FFRRGGBB for them
+                    if (color != DyeColor.GREEN) ((SwordPedestalItem) stack.getItem()).setColor(stack, SwordPedestalItem.argb(color));
                     output.accept(stack);
                 }
                 output.accept(BCItems.BIG_BOOK.get());
