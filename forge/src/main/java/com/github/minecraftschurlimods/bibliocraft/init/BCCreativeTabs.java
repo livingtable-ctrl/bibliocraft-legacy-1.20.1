@@ -3,14 +3,11 @@ package com.github.minecraftschurlimods.bibliocraft.init;
 import com.github.minecraftschurlimods.bibliocraft.api.BibliocraftApi;
 import com.github.minecraftschurlimods.bibliocraft.util.BCUtil;
 import com.github.minecraftschurlimods.bibliocraft.util.CompatUtil;
-import io.github.livingtablectrl.seamkit.component.Components;
-import io.github.livingtablectrl.seamkit.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import com.github.minecraftschurlimods.bibliocraft.init.item.SwordPedestalItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
-import io.github.livingtablectrl.seamkit.component.vanilla.DyedItemColor;
 import net.minecraft.world.level.ItemLike;
 
 import java.util.Collection;

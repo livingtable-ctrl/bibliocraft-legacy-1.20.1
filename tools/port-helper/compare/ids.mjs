@@ -124,14 +124,32 @@ function diff(label, a, b, lines, port) {
   for (const x of b) if (!a.has(x)) lines.push(`${label} UNEXPECTED ${x}`);
 }
 
-// A port-only owned file (no upstream twin) holds no upstream fact, so any registration in it is an id the original does not have: one UNEXPECTED fact per register call.
-export function portOnlyRegistryFacts(view, rels) {
+// The usual ways to register something in this project: a register call that names an id literal, a BCRegistries holder call, an item helper, a holder constructor, a DeferredRegister of its own.
+const REGISTRATION = [
+  /\.\s*register\w*\s*\(\s*"/g,
+  /\bBCRegistries\s*\.\s*[A-Z][A-Z0-9_]*\s*\.\s*register\w*\s*\(/g,
+  /\bDeferredRegister\s*\.\s*create\w*\s*\(/g,
+  /\bnew\s+\w*DeferredHolder\s*</g,
+  /\bBCItems\s*\.\s*(?:item|simpleBlockItem)\s*\(/g,
+  /\bRegistry\s*\.\s*register\s*\(/g,
+];
+export function registrationCount(text) {
+  const masked = maskJava(stripComments(text));
+  // the id literal is blanked by maskJava, so the first pattern keeps the quotes: a blanked literal still has its quote marks
+  return REGISTRATION.reduce((n, re) => n + [...masked.matchAll(re)].length, 0);
+}
+
+// A port-only owned file (no upstream twin) holds no upstream fact, so any registration in it is an id the original does not have: one UNEXPECTED fact per file.
+// A twin file outside init/ (registryFacts reads only init/) may hold as many registrations as its upstream twin and no more.
+export function portOnlyRegistryFacts(view, rels, up = null) {
   const facts = new Set();
   for (const rel of rels) {
     const text = view.read(rel);
     if (text === null) continue;
-    const n = [...maskJava(stripComments(text)).matchAll(/\bBCRegistries\s*\.\s*[A-Z][A-Z0-9_]*\s*\.\s*register\w*\s*\(/g)].length;
-    if (n > 0) facts.add(`${path.basename(rel, '.java')}:port-only registration x${n}`);
+    const n = registrationCount(text);
+    const upText = up ? up.read(rel) : null;
+    const base = upText === null ? 0 : registrationCount(upText);
+    if (n > base) facts.add(`${path.basename(rel, '.java')}:${upText === null ? 'port-only registration' : 'extra registration'} x${n - base}`);
   }
   return facts;
 }
@@ -143,7 +161,9 @@ export function check(up, port, rels, kinds, portOnly = []) {
   const upScoped = rels;
   if (kinds.registry) {
     diff('registry', registryFacts(up, upScoped), registryFacts(port, portRels), lines, port);
+    const twinsOutsideInit = portRels.filter((r) => !r.startsWith(`${BASE}init/`) && up.read(r) !== null);
     for (const x of portOnlyRegistryFacts(port, portOnly)) lines.push(`registry UNEXPECTED ${x}`);
+    for (const x of portOnlyRegistryFacts(port, twinsOutsideInit, up)) lines.push(`registry UNEXPECTED ${x}`);
   }
   if (kinds.config) diff('config', configFacts(up, upScoped), configFacts(port, portRels), lines);
   if (kinds.payloads) {
@@ -202,8 +222,17 @@ export function derivedAndAbsentCases() {
   const poUp = view({});
   const poClean = check(poUp, view({ [po]: 'class LootTableConditions { static void f() { } }' }), [], { registry: true }, [po]);
   const poBad = check(poUp, view({ [po]: 'class LootTableConditions { static final Object X = BCRegistries.ITEMS.register("planted", () -> null); }' }), [], { registry: true }, [po]);
+  // cond: the other usual registration forms are caught too (an item helper, a holder constructor, a DeferredRegister of its own, a register call in a twin file outside init/).
+  const planted = (text) => check(poUp, view({ [po]: `class LootTableConditions { ${text} }` }), [], { registry: true }, [po]);
+  const formA = planted('static final Object X = BCItems.item("planted", Item::new);');
+  const formB = planted('static final Object X = new ColoredDeferredHolder<>(BCRegistries.ITEMS, "planted", c -> null);');
+  const formD = planted('static final Object R = DeferredRegister.create(ForgeRegistries.ITEMS, "x"); static void f() { R.register("planted", () -> null); }');
+  const twin = `${BASE}BCEventHandler.java`;
+  const twinUp = view({ [twin]: 'class BCEventHandler { void f() { } }' });
+  const formC = check(twinUp, view({ [twin]: 'class BCEventHandler { void f() { BCRegistries.ITEMS.register("planted", () -> null); } }' }), [twin], { registry: true });
+  const twinSame = check(twinUp, view({ [twin]: 'class BCEventHandler { void f() { } }' }), [twin], { registry: true });
   accepted.length = 0;
-  return [['a registration in a port-only owned file', poClean.length === 0 && poBad.length > 0], ['an absent mark on a tag constant', tagAbsent.length > 0], ['a BCRegistries-based derived id', resolves], ['an absent registry without a mark', none.l.length > 0], ['an absent registry with an AD mark', marked.l.length === 0 && marked.a.length === 1]];
+  return [['a registration in a port-only owned file', poClean.length === 0 && poBad.length > 0], ['an item helper in a port-only owned file', formA.length > 0], ['a holder constructor in a port-only owned file', formB.length > 0], ['a register call in a twin file outside init', formC.length > 0 && twinSame.length === 0], ['a DeferredRegister of its own in a port-only owned file', formD.length > 0], ['an absent mark on a tag constant', tagAbsent.length > 0], ['a BCRegistries-based derived id', resolves], ['an absent registry without a mark', none.l.length > 0], ['an absent registry with an AD mark', marked.l.length === 0 && marked.a.length === 1]];
 }
 
 export function controlCase() {

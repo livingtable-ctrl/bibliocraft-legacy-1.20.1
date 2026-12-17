@@ -56,7 +56,10 @@ public final class LootTableConditions {
             @Override
             public CompletableFuture<Void> reload(PreparationBarrier barrier, ResourceManager resourceManager, ProfilerFiller preparationsProfiler, ProfilerFiller reloadProfiler, Executor backgroundExecutor, Executor gameExecutor) {
                 future.complete(resourceManager);
-                return barrier.<Void>wait(null);
+                // The apply stage runs after every listener passed the barrier (the parse of LootDataManager included): the finished reload no longer keeps its resource manager reachable.
+                return barrier.<Void>wait(null).thenRunAsync(() -> {
+                    if (manager == future) manager = CompletableFuture.completedFuture(null);
+                }, gameExecutor);
             }
         });
     }
@@ -74,7 +77,7 @@ public final class LootTableConditions {
             Thread.currentThread().interrupt();
             return;
         } catch (TimeoutException e) {
-            // The listener was never reached (an earlier listener threw): fail open, and fail fast for the remaining tables of this reload.
+            // The listener was not reached within 30 s (an earlier listener blocked the calling thread, or ours was skipped): fail open, and fail fast for the remaining tables of this reload.
             if (future.completeExceptionally(e)) {
                 LOGGER.error("Loot table conditions are not checked: the Bibliocraft reload listener was not reached within 30 s (first table {})", event.getName(), e);
             }
