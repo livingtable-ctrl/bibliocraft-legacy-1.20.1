@@ -1,0 +1,11 @@
+- A gate tool's derived-id rule that takes the first `BCxxx.NAME` token reads the register holder (`BCRegistries.ITEMS`) for upstream, so upstream facts never resolve; check what a tool derives on the upstream side before shaping port code to match it.
+- `RegistryObject` on Forge 47 is final and not `ItemLike`, so every bare holder use in other tasks' files needs `.get()`; announce this contract before they start.
+- A Forge `AttachCapabilitiesEvent` provider runs inside the block entity's super-constructor; asking the coordinator which task owns the capability mechanism avoids two mechanisms.
+- The api source set needs its own dependency lines (`apiCompileOnly`, a remapped Seam Kit configuration); a missing one makes the whole api package vanish and every other owned file cascade, so read the first error of the api task before counting errors.
+- 1.20.1 recipe serializers are Gson/buffer based and hand the recipe its id; use the built-in registry access, never `RegistryAccess.EMPTY`, when wrapping a stream codec.
+- A vanished-statement mark must name text that does not itself match a residue pattern; keep marks short (`codec() {`).
+- Run the codec and ids gates with `--control` after every tool change.
+- A static scan of source text has a blind spot for every form it does not list; after the second round that found another form, scope the scan honestly in its header and gate text and add a runtime check, instead of growing the pattern list.
+- A tooltip line that 1.21.1 shows for every stack but vanilla 1.20.1 shows only for tagged stacks is best added from ItemTooltipEvent at HIGHEST priority, counting the insert position from the end of the vanilla lines; state the stacks it misplaces in the javadoc.
+- The G1 log flake and the RAM refusal of run-gradle (estimate x 1.5 + headroom) cost many reruns; give the gate a measured --peak-mb up front.
+- Write the review note in the closed format early (a round with a stop-rule Medium is written up as LOW-ONLY with the closing Lows, the finding kept in its own note) and run check-review before asking for the final commit.

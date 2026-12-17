@@ -74,13 +74,15 @@ export function checkMark(refText, refs) {
   return `API-DIFF "${ref}" is neither an AD- row id nor "<section> / <API>"`;
 }
 
+export const accepted = [];
 const normLine = (s) => s.replace(/\s+/g, ' ').trim();
 
 // A mark on a line (or on the line directly above it) covers the run of changed lines that starts there.
 function markAt(rawLines, ln) {
   for (const l of [ln, ln - 1]) {
     const m = /API-DIFF\b([^\n*]*)/.exec(rawLines[l - 1] || '');
-    if (m) return m[1].replace(/\*\/.*$/, '').trim();
+    // cond: a `vanished:` line accounts for an upstream statement only; it is never the mark of the statement below it
+    if (m && !/\bvanished:/.test(m[1])) return m[1].replace(/\*\/.*$/, '').trim();
   }
   return null;
 }
@@ -131,7 +133,20 @@ export function checkFile(upText, portText, refs, label) {
     }
   }
   // a mark that names no row is a fault wherever it sits
-  rawLines.forEach((l, i) => { const m = /API-DIFF\b([^\n*]*)/.exec(l); if (m) { const bad = checkMark(m[1].replace(/\*\/.*$/, '').trim(), refs); if (bad && !lines.some((x) => x.startsWith(`BAD-MARK ${label}:${i + 1}`))) lines.push(`BAD-MARK ${label}:${i + 1}: ${bad}`); } });
+  rawLines.forEach((l, i) => { const m = /API-DIFF\b([^\n*]*)/.exec(l); if (m && !/\bvanished:/.test(m[1])) { const bad = checkMark(m[1].replace(/\*\/.*$/, '').trim(), refs); if (bad && !lines.some((x) => x.startsWith(`BAD-MARK ${label}:${i + 1}`))) lines.push(`BAD-MARK ${label}:${i + 1}: ${bad}`); } });
+  // cond: a standalone `// API-DIFF <ref> vanished: <text>` line accounts for one vanished upstream statement that contains <text>; it stays listed (ACCEPTED-VANISH)
+  rawLines.forEach((l, i) => {
+    const m = /API-DIFF\s+(.+?)\s+vanished:\s*(.+?)\s*(?:\*\/)?\s*$/.exec(l);
+    if (!m) return;
+    const bad = checkMark(m[1], refs);
+    if (bad) { lines.push(`BAD-MARK ${label}:${i + 1}: ${bad}`); return; }
+    // cond: the text must match exactly one vanished upstream statement (none or several is refused), and the waived statement is printed
+    const hits = [...vanished].filter(([k, n]) => n > 0 && k.includes(m[2]));
+    if (hits.length !== 1) { lines.push(`BAD-MARK ${label}:${i + 1}: vanished: matches ${hits.length} vanished upstream statements, it must match exactly one`); return; }
+    const hit = hits[0];
+    vanished.set(hit[0], hit[1] - 1);
+    accepted.push(`ACCEPTED-VANISH ${label}:${i + 1} (${m[1]}): ${hit[0].slice(0, 140)}`);
+  });
   const gone = [...vanished].filter(([, n]) => n > 0).reduce((acc, [, n]) => acc + n, 0);
   if (gone > marked) lines.push(`CODEC-MISSING ${label}: ${gone - marked} upstream codec statement(s) vanished with no marked rewrite, e.g. ${[...vanished].find(([, n]) => n > 0)[0].slice(0, 140)}`);
   return lines;
@@ -186,6 +201,24 @@ export function reorderCase() {
   return ['a swapped codec field order', checkFile(t, t, loadRefs(), 'x').length === 0 && lines.some((l) => l.startsWith('CODEC-REORDERED'))];
 }
 
+// cond: a vanished upstream codec statement with no mark fails; a standalone vanished: mark naming it passes and stays listed; one naming nothing fails
+export function vanishedCases() {
+  const refs = loadRefs();
+  const up = 'class A {\n static final Codec<String> X = Codec.STRING;\n static final Codec<Integer> Y = Codec.INT;\n}\n';
+  const gone = 'class A {\n static final Codec<Integer> Y = Codec.INT;\n}\n';
+  accepted.length = 0;
+  const none = checkFile(up, gone, refs, 'x');
+  const ok = checkFile(up, gone + '// API-DIFF AD-N1 vanished: Codec<String> X\n', refs, 'x');
+  const listed = accepted.length === 1;
+  const bad = checkFile(up, gone + '// API-DIFF AD-N1 vanished: Codec<Long> Q\n', refs, 'x');
+  // cond: one vanished mark above a new changed statement waives X only; Y (also vanished) still fails, and the mark is not the changed statement's mark
+  const up3 = 'class A {\n static final Codec<String> X = Codec.STRING;\n static final Codec<Integer> Y = Codec.INT;\n}\n';
+  const dbl = checkFile(up3, 'class A {\n // API-DIFF AD-N1 vanished: Codec<String> X\n static final Codec<Long> Z = Codec.LONG;\n}\n', refs, 'x');
+  const ambiguous = checkFile(up3, 'class A {\n // API-DIFF AD-N1 vanished: =\n}\n', refs, 'x');
+  accepted.length = 0;
+  return [['a vanished mark doubling as the mark of the next statement', dbl.some((l) => l.startsWith('CODEC-MISSING') || l.startsWith('CODEC-CHANGED'))], ['a vanished mark matching several upstream statements', ambiguous.some((l) => l.startsWith('BAD-MARK'))], ['a vanished codec statement without a mark', none.some((l) => l.startsWith('CODEC-MISSING'))], ['a vanished codec statement with a standalone mark', ok.length === 0 && listed], ['a vanished mark naming no upstream statement', bad.some((l) => l.startsWith('BAD-MARK'))]];
+}
+
 export function controlCases() {
   const refs = loadRefs();
   const up = upstreamView();
@@ -214,7 +247,7 @@ export function controlCases() {
 function main() {
   const a = parseArgs(process.argv.slice(2), ['owns-from', 'plant', 'list', 'port-root']);
   const refs = loadRefs();
-  if (a.flags.has('control')) return reportControl('codecs', controlCases());
+  if (a.flags.has('control')) return reportControl('codecs', [...controlCases(), ...vanishedCases()]);
   if (a.vals.plant) {
     const r = plantFault(a.vals.plant, refs);
     if (r.err) { console.log(`PLANT ERROR ${r.err}`); return 1; }
@@ -232,6 +265,7 @@ function main() {
   else if (a.flags.has('all')) rels = javaList(up);
   else { console.log('usage: --all | --owns-from <GATES.md> | --plant <file> | --control'); return 2; }
   const r = check(up, port, rels, refs);
+  for (const l of accepted) console.log(l);
   return emit(r.lines, r.lines.length === 0, `CODECS OK ${r.compared} files with codec statements compared, ${rels.length} owned`, 'CODECS');
 }
 

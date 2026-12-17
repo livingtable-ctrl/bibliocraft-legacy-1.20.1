@@ -1,6 +1,6 @@
 package com.github.minecraftschurlimods.bibliocraft.util;
 
-import net.neoforged.fml.ModList;
+import net.minecraftforge.fml.ModList;
 
 /**
  * Contains various compatibility hooks.

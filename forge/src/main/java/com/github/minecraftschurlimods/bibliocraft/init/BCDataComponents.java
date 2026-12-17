@@ -7,6 +7,8 @@ import com.github.minecraftschurlimods.bibliocraft.content.stockroomcatalog.Stoc
 import com.github.minecraftschurlimods.bibliocraft.content.tapemeasure.StoredPosition;
 import com.github.minecraftschurlimods.bibliocraft.content.typewriter.TypewriterPage;
 import com.mojang.serialization.Codec;
+import com.github.minecraftschurlimods.bibliocraft.util.BCUtil;
+import io.github.livingtablectrl.seamkit.component.Components;
 import io.github.livingtablectrl.seamkit.component.DataComponentType;
 import io.github.livingtablectrl.seamkit.codec.RegistryFriendlyByteBuf;
 import io.github.livingtablectrl.seamkit.codec.StreamCodec;
@@ -33,11 +35,13 @@ public interface BCDataComponents {
      * @return The supplier for the registered data component type.
      */
     static <T> Supplier<DataComponentType<T>> register(String name, Codec<T> codec, StreamCodec<? super RegistryFriendlyByteBuf, T> streamCodec) {
-        return BCRegistries.DATA_COMPONENTS.register(name, () -> DataComponentType.<T>builder().persistent(codec).networkSynchronized(streamCodec).build());
+        // API-DIFF AD-C2: a data component type is registered through `Components.register(id, builder)`, which has no game registry and returns the type itself.
+        DataComponentType<T> type = Components.register(BCUtil.bcLoc(name), builder -> builder.persistent(codec).networkSynchronized(streamCodec));
+        return () -> type;
     }
 
     /**
-     * Empty method, called by {@link BCRegistries#init(net.neoforged.bus.api.IEventBus)} to classload this class.
+     * Empty method, called by {@link BCRegistries#init(net.minecraftforge.eventbus.api.IEventBus)} to classload this class.
      */
     static void init() {
     }

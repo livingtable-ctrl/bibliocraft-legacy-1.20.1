@@ -5,8 +5,8 @@ import com.github.minecraftschurlimods.bibliocraft.api.woodtype.BibliocraftWoodT
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.state.properties.WoodType;
-import net.neoforged.neoforge.registries.DeferredHolder;
-import net.neoforged.neoforge.registries.DeferredRegister;
+import net.minecraftforge.registries.RegistryObject;
+import net.minecraftforge.registries.DeferredRegister;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -15,10 +15,10 @@ import java.util.Map;
 import java.util.function.BiFunction;
 
 /**
- * Registration utility that holds variants of a {@link DeferredHolder} for a given list of {@link WoodType}s and each {@link DyeColor}.
+ * Registration utility that holds variants of a {@link RegistryObject} for a given list of {@link WoodType}s and each {@link DyeColor}.
  *
- * @param <R> The first type of the {@link DeferredHolder} to use. For example, for wrapping a {@code DeferredHolder<Block, DoorBlock>}, this would be {@code Block}.
- * @param <T> The second type of the {@link DeferredHolder} to use. For example, for wrapping a {@code DeferredHolder<Block, DoorBlock>}, this would be {@code DoorBlock}.
+ * @param <R> The registry type. For example, for wrapping a {@code RegistryObject<DoorBlock>}, this would be {@code Block}.
+ * @param <T> The type of the {@link RegistryObject} to use. For example, for wrapping a {@code RegistryObject<DoorBlock>}, this would be {@code DoorBlock}.
  */
 @SuppressWarnings("unused")
 public class ColoredWoodTypeDeferredHolder<R, T extends R> implements GroupingDeferredHolder<R, T> {
@@ -29,7 +29,7 @@ public class ColoredWoodTypeDeferredHolder<R, T extends R> implements GroupingDe
      *
      * @param register The registry to use.
      * @param suffix   The suffix to use for the registry names to use. Will be combined with the wood type and the color for the final registry name.
-     * @param creator  A function of {@link BibliocraftWoodType} and {@link DyeColor} to {@code T}, responsible for actually creating the {@link DeferredHolder}.
+     * @param creator  A function of {@link BibliocraftWoodType} and {@link DyeColor} to {@code T}, responsible for actually creating the {@link RegistryObject}.
      */
     public ColoredWoodTypeDeferredHolder(DeferredRegister<R> register, String suffix, BiFunction<BibliocraftWoodType, DyeColor, ? extends T> creator) {
         for (BibliocraftWoodType type : BibliocraftApi.getWoodTypeRegistry().getAll()) {
@@ -46,27 +46,27 @@ public class ColoredWoodTypeDeferredHolder<R, T extends R> implements GroupingDe
     }
 
     /**
-     * @param type  The {@link BibliocraftWoodType} to get the {@link DeferredHolder} for.
-     * @param color The {@link DyeColor} to get the {@link DeferredHolder} for.
-     * @return The {@link DeferredHolder} for the given {@link BibliocraftWoodType}.
+     * @param type  The {@link BibliocraftWoodType} to get the {@link RegistryObject} for.
+     * @param color The {@link DyeColor} to get the {@link RegistryObject} for.
+     * @return The {@link RegistryObject} for the given {@link BibliocraftWoodType}.
      */
-    public DeferredHolder<R, T> holder(BibliocraftWoodType type, DyeColor color) {
+    public RegistryObject<T> holder(BibliocraftWoodType type, DyeColor color) {
         return map.get(type).holder(color);
     }
 
     /**
-     * @param type  The {@link BibliocraftWoodType} to get the value of the {@link DeferredHolder} for.
-     * @param color The {@link DyeColor} to get the value of the {@link DeferredHolder} for.
-     * @return The value of the {@link DeferredHolder} for the given {@link BibliocraftWoodType}. This is equivalent to calling {@code holder(type).get()}.
+     * @param type  The {@link BibliocraftWoodType} to get the value of the {@link RegistryObject} for.
+     * @param color The {@link DyeColor} to get the value of the {@link RegistryObject} for.
+     * @return The value of the {@link RegistryObject} for the given {@link BibliocraftWoodType}. This is equivalent to calling {@code holder(type).get()}.
      */
     public T get(BibliocraftWoodType type, DyeColor color) {
         return map.get(type).get(color);
     }
 
     /**
-     * @param type  The {@link BibliocraftWoodType} to get the id of the {@link DeferredHolder} for.
-     * @param color The {@link DyeColor} to get the id of the {@link DeferredHolder} for.
-     * @return The id of the {@link DeferredHolder} for the given {@link BibliocraftWoodType}. This is equivalent to calling {@code holder(type).getId()}.
+     * @param type  The {@link BibliocraftWoodType} to get the id of the {@link RegistryObject} for.
+     * @param color The {@link DyeColor} to get the id of the {@link RegistryObject} for.
+     * @return The id of the {@link RegistryObject} for the given {@link BibliocraftWoodType}. This is equivalent to calling {@code holder(type).getId()}.
      */
     public ResourceLocation id(BibliocraftWoodType type, DyeColor color) {
         return map.get(type).id(color);
@@ -80,14 +80,14 @@ public class ColoredWoodTypeDeferredHolder<R, T extends R> implements GroupingDe
     }
 
     /**
-     * @return An immutable map of all {@link BibliocraftWoodType} to {@link DeferredHolder} associations in this object.
+     * @return An immutable map of all {@link BibliocraftWoodType} to {@link RegistryObject} associations in this object.
      */
     public Map<BibliocraftWoodType, ColoredDeferredHolder<R, T>> map() {
         return Collections.unmodifiableMap(map);
     }
 
     @Override
-    public Collection<DeferredHolder<R, T>> holders() {
+    public Collection<RegistryObject<T>> holders() {
         return elements().stream().flatMap(holder -> holder.holders().stream()).toList();
     }
 
