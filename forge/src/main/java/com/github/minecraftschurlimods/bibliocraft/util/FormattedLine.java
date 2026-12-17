@@ -16,14 +16,14 @@ public record FormattedLine(String text, Style style, int size, Mode mode, Align
     public static final int MAX_SIZE = 35;
     public static final Codec<FormattedLine> CODEC = RecordCodecBuilder.create(inst -> inst.group(
             Codec.STRING.fieldOf("text").forGetter(FormattedLine::text),
-            SeamCodecs.STYLE_CODEC.fieldOf("style").forGetter(FormattedLine::style),
+            SeamCodecs.STYLE_CODEC.fieldOf("style").forGetter(FormattedLine::style), // API-DIFF AD-N4
             ExtraCodecs.intRange(MIN_SIZE, MAX_SIZE).fieldOf("size").forGetter(FormattedLine::size),
             Mode.CODEC.fieldOf("mode").forGetter(FormattedLine::mode),
             Alignment.CODEC.fieldOf("alignment").forGetter(FormattedLine::alignment)
     ).apply(inst, FormattedLine::new));
     public static final StreamCodec<RegistryFriendlyByteBuf, FormattedLine> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.STRING_UTF8, FormattedLine::text,
-            SeamCodecs.STYLE, FormattedLine::style,
+            SeamCodecs.STYLE, FormattedLine::style, // API-DIFF AD-N4
             ByteBufCodecs.INT, FormattedLine::size,
             Mode.STREAM_CODEC, FormattedLine::mode,
             Alignment.STREAM_CODEC, FormattedLine::alignment,

@@ -3,7 +3,7 @@ package com.github.minecraftschurlimods.bibliocraft.util.block;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.minecraftforge.items.ItemStackHandler;
 
 /**
  * Specialization of {@link ItemStackHandler} that respects placement restrictions of a {@link BCBlockEntity}.
@@ -28,6 +28,6 @@ public class BCItemHandler extends ItemStackHandler {
     public boolean isItemValid(int slot, ItemStack stack) {
         if (!blockEntity.canPlaceItem(slot, stack)) return false;
         ItemStack stackInSlot = getStackInSlot(slot);
-        return (stackInSlot.isEmpty() || ItemStack.isSameItemSameComponents(stackInSlot, stack)) && stackInSlot.getCount() + stack.getCount() <= blockEntity.getMaxStackSize();
+        return (stackInSlot.isEmpty() || ItemStack.isSameItemSameTags(stackInSlot, stack)) && stackInSlot.getCount() + stack.getCount() <= blockEntity.getMaxStackSize();
     }
 }

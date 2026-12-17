@@ -14,7 +14,7 @@ import io.github.livingtablectrl.seamkit.codec.SeamCodecs;
 public record ToggleableSlotSyncPacket(BlockPos pos, int slot, boolean disabled) implements CustomPacketPayload {
     public static final Type<ToggleableSlotSyncPacket> TYPE = new Type<>(BCUtil.bcLoc("toggleable_slot_sync"));
     public static final StreamCodec<ByteBuf, ToggleableSlotSyncPacket> STREAM_CODEC = StreamCodec.composite(
-            SeamCodecs.BLOCK_POS, ToggleableSlotSyncPacket::pos,
+            SeamCodecs.BLOCK_POS, ToggleableSlotSyncPacket::pos, // API-DIFF AD-N4
             ByteBufCodecs.INT, ToggleableSlotSyncPacket::slot,
             ByteBufCodecs.BOOL, ToggleableSlotSyncPacket::disabled,
             ToggleableSlotSyncPacket::new);

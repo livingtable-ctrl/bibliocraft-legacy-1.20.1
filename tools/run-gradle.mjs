@@ -9,6 +9,8 @@
 // build/logs/<task>-<gradle task name>.log and reports the peak.
 // SEAM_CLAIMS_DIR (claim folder, default ../../../coordination) is a real setting (worktrees). SEAM_FREE_MB (free RAM) and SEAM_GRADLE_CMD (the Gradle
 // command) are test overrides, honoured only when --test-overrides is given (the controls do).
+// Accepted by design: the log writer keeps the unterminated tail of each stream in memory until its next newline. Gradle ends its lines with a newline when its output is not a terminal,
+// and the buffer is bounded by one run's output, so it cannot grow without limit in practice (review round 3, I2).
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -183,22 +185,45 @@ async function run(opts) {
       killTree(child.pid);
     }
   }, 5000);
+  // The log gets whole lines only, one stream at a time: a partial stderr line (javac's caret line) must never be glued onto the next
+  // "> Task ..." line of stdout, because owned-errors reads the task label at the start of a line.
+  const outLines = lineWriter(log);
+  const errLines = lineWriter(log);
   child.stdout.on('data', (d) => {
     if (!quiet) process.stdout.write(d); // cond:quiet-out
-    log.write(d);
+    outLines.data(d);
   });
   child.stderr.on('data', (d) => {
     if (!quiet) process.stderr.write(d); // cond:quiet-err
-    log.write(d);
+    errLines.data(d);
   });
   const code = await new Promise((resolve) => child.on('close', resolve));
+  outLines.end();
+  errLines.end();
   clearInterval(watch);
   peak = Math.max(peak, 0);
-  log.end();
+  await new Promise((resolve) => log.end(resolve)); // every queued write must reach the file before the process exits
   console.log(`run-gradle: exit ${code}${killed ? ' (killed by watchdog)' : ''}, peak process-tree RSS ${peak} MB, log ${path.relative(repoRoot, logFile)}`);
   if (killed) return 5;
   if (allowFail && code !== null) return 0; // --allow-fail: a Gradle failure (such as javac errors) is the expected result; refusals and a watchdog kill still fail
   return code ?? 1; // a child ended by a signal has no exit code: that is a failure
+}
+
+// buffers one stream and writes only complete lines to the sink; end() writes a last unterminated line with a newline
+// (raw bytes: a newline byte never occurs inside a UTF-8 or single-byte code page character, so nothing is decoded or changed)
+function lineWriter(sink) {
+  let rest = Buffer.alloc(0);
+  return {
+    data(d) {
+      rest = Buffer.concat([rest, d]);
+      const i = rest.lastIndexOf(10);
+      if (i >= 0) { sink.write(rest.subarray(0, i + 1)); rest = rest.subarray(i + 1); } // cond:whole-lines
+    },
+    end() {
+      if (rest.length) sink.write(Buffer.concat([rest, Buffer.from('\n')])); // cond:flush-tail
+      rest = Buffer.alloc(0);
+    },
+  };
 }
 
 function parse(argv) {
@@ -288,10 +313,30 @@ function controlClaimRam() {
     const quiet = cliRun(stub, claims, 30000, ['--quiet']);
     const quietLog = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : '';
     rec('--quiet keeps Gradle\'s stdout and stderr out of run-gradle\'s own output while the log file still holds both, the summary line `run-gradle: exit 0, peak ..., log ...` is printed and the exit code is unchanged; without it the output is echoed', loud.text.includes('STUB-RAN') && loud.text.includes('STUB-ERR') && quiet.status === loud.status && !quiet.text.includes('STUB-RAN') && !quiet.text.includes('STUB-ERR') && /run-gradle: exit 0, peak process-tree RSS \d+ MB, log /.test(quiet.text) && quietLog.includes('STUB-RAN') && quietLog.includes('STUB-ERR'));
+    // whole lines in the log: a stub writes a partial stderr line, then (a later chunk) a stdout "> Task" line, then the rest of the stderr line;
+    // the label must start its own line and the partial line must come out joined, never split by the other stream
+    const js = path.join(dir, 'chunky.cjs');
+    // the stub polls the log (every 50 ms, up to 10 s): SAW-LABEL is printed only if the label line is already in the log, so lines must reach it as they arrive;
+    // ' rest' follows only once SAW-LABEL is in the log, and TAIL (no newline) goes last, so the flush at close is tested too
+    fs.writeFileSync(js, [
+      "const fs=require('fs');const LOG=" + JSON.stringify(logPath) + ";",
+      "const has=(t)=>{try{return fs.readFileSync(LOG,'utf8').includes(t)}catch(e){return false}};",
+      "const waitFor=(t,cb,n=200)=>{if(has(t)||n<=0)return cb();setTimeout(()=>waitFor(t,cb,n-1),50)};",
+      "process.stderr.write('error: partial');",
+      "setTimeout(()=>{process.stdout.write('> Task :forge:compileJava\\n');",
+      "waitFor('> Task :forge:compileJava\\n',()=>{if(has('> Task :forge:compileJava\\n'))process.stdout.write('SAW-LABEL\\n');",
+      "waitFor('SAW-LABEL\\n',()=>{process.stderr.write(' rest\\n');setTimeout(()=>process.stdout.write('TAIL'),200);});});},300);",
+    ].join(''));
+    const chunky = path.join(dir, process.platform === 'win32' ? 'chunky-gradle.cmd' : 'chunky-gradle.sh');
+    if (process.platform === 'win32') fs.writeFileSync(chunky, `@echo off\r\n"${process.execPath}" "${js}"\r\n`);
+    else { fs.writeFileSync(chunky, `#!/bin/sh\n"${process.execPath}" "${js}"\n`); fs.chmodSync(chunky, 0o755); }
+    cliRun(chunky, claims, 30000);
+    const chunkyLog = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8').replace(/\r\n/g, '\n') : '';
+    rec('the log holds whole lines only: a partial stderr line followed by a stdout "> Task" line leaves the label at the start of its own line and the stderr line unbroken', chunkyLog === '> Task :forge:compileJava\nSAW-LABEL\nerror: partial rest\nTAIL\n');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(logPath, { force: true }); }
   for (const r of results) console.log(r);
-  console.log(pass === 5 ? 'CONTROL OK run-gradle 5/5' : `CONTROL FAILED run-gradle ${pass}/5`);
-  return pass === 5 ? 0 : 1;
+  console.log(pass === 6 ? 'CONTROL OK run-gradle 6/6' : `CONTROL FAILED run-gradle ${pass}/6`);
+  return pass === 6 ? 0 : 1;
 }
 
 async function controlRelease() {
