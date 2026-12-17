@@ -9,10 +9,10 @@ Scope: BCBlockEntity (save/load without the provider, `getCapability` + cached `
   EXPECT: LINT OK
   EVIDENCE: automatic-evidence=v1; definition-sha256=4e3da64a99154d7ef883741d40b43b3ba125c12840faf3db7668db72c75ad122; exit=0; EXPECT=matched; output-sha256=48630b7361dd44ee870917b12c3d19b9d7bdea738aaca16bb04d4cab83b772d2; output-bytes=8; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
-- [ ] G1: the files this task owns compile against Forge 47.4 + Seam Kit 0.1 with Java 17: javac reports 0 errors in them in every source set (main, api, data and test, compiled in one run in which each of the four compile tasks really ran; errors elsewhere are other tasks' and are not counted)
+- [x] G1: the files this task owns compile against Forge 47.4 + Seam Kit 0.1 with Java 17: javac reports 0 errors in them in every source set (main, api, data and test, compiled in one run in which each of the four compile tasks really ran; errors elsewhere are other tasks' and are not counted)
   CHECK: node tools/run-gradle.mjs --task T9 --quiet --peak-mb 3277 --allow-fail :forge:compileJava :forge:compileApiJava :forge:compileDataJava :forge:compileTestJava && node tools/owned-errors.mjs --task T9 --all-source-sets --owns-from port/tasks/T9-base-classes/GATES.md
   EXPECT: OWNED ERRORS 0
-  EVIDENCE: pending
+  EVIDENCE: automatic-evidence=v1; definition-sha256=c89fd2e0cadc6f902a60e7c6fd84fb06db570ff5559e7c839e192e84898fe7a4; exit=0; EXPECT=matched; output-sha256=370062b0355ff50937edee9488de4df0ed9bd7b5eab49a2ec2754d205f06c7eb; output-bytes=131; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
 - [x] G2: no 1.21-only API is left in the owned files (the residue list is every pattern row of port/API-DELTA.md that has a 1.20.1 replacement)
   CHECK: node tools/port-helper/lint/residue.mjs --owns-from port/tasks/T9-base-classes/GATES.md
