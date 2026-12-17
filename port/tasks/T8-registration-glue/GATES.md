@@ -29,7 +29,7 @@ Scope: Mod entry and event wiring on Forge (`FMLJavaModLoadingContext` bus, `Min
   EXPECT: CODECS OK
   EVIDENCE: automatic-evidence=v1; definition-sha256=fb04419a2253044aa5c1dfd7f5637a9c9b9fae898f5e9549a5bb7706abaae434; exit=0; EXPECT=matched; output-sha256=76e923aa0804c69e8ba2308eebe7a57830678944e7209cbbd864243dd97823e1; output-bytes=533; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
 
-- [x] G5: registry ids, config keys and the payload set (ids and directions) equal the 1.21.1 original's
+- [x] G5: registry ids, config keys and the payload set (ids and directions) equal the 1.21.1 original's as far as a static scan sees them (top-level declarations in init/ twin files, register-form counts in port-only owned files and in twin files outside init/; other forms are guarded by the T17 runtime registry check, ruling R6-5)
   CHECK: node tools/port-helper/compare/ids.mjs --registry --config --payloads --owns-from port/tasks/T8-registration-glue/GATES.md
   EXPECT: IDS OK registry, config, payloads
   EVIDENCE: automatic-evidence=v1; definition-sha256=e4d8934d7cfa2b222c9d958b3340564ec5e6515cde6abca1e5131cde513bea40; exit=0; EXPECT=matched; output-sha256=c6e810ab261703864920aed489d21efca56ee412b1eee019cb5edc665ca1d817; output-bytes=105; shell=C:\WINDOWS\system32\cmd.exe; cwd=<project root>; path=e04267cddda3/33 entries
