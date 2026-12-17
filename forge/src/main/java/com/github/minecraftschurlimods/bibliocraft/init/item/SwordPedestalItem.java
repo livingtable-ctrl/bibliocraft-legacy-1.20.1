@@ -66,7 +66,8 @@ public class SwordPedestalItem extends BlockItem implements DyeableLeatherItem {
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, level, tooltip, flag);
         var display = stack.getTagElement(TAG_DISPLAY);
-        if (display == null || !display.contains(TAG_COLOR, 99)) {
+        boolean hidden = stack.hasTag() && (stack.getTag().getInt("HideFlags") & ItemStack.TooltipPart.DYE.getMask()) != 0; // vanilla's own check for a dyed stack
+        if (!hidden && (display == null || !display.contains(TAG_COLOR, 99))) {
             // 1.21 shows this line for every pedestal because the default component is always present.
             if (flag.isAdvanced()) {
                 tooltip.add(Component.translatable("item.color", colorText(DEFAULT_RGB)).withStyle(net.minecraft.ChatFormatting.GRAY));

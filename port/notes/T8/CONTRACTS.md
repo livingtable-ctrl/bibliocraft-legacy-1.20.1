@@ -8,6 +8,7 @@ e. Sword pedestal (ruling R5-30): SwordPedestalItem lives in init/item (T8). T10
 f. BCSoundEvents consumers: .value() becomes .get() (T9-T14).
 g. FYI: ForgeConfigSpec has no gameRestart(); marked AD-L5.
 h. FYI: ModLoader.postEvent in the mod constructor is unproven in game (T18).
+i. Client entry point (T14): Bibliocraft.java calls `new BibliocraftClient(ModLoadingContext.get().getActiveContainer(), bus)` on the client dist. BibliocraftClient drops its `@Mod(... dist = Dist.CLIENT)` annotation (the mod has one @Mod class), keeps a constructor taking `(net.minecraftforge.fml.ModContainer, net.minecraftforge.eventbus.api.IEventBus)` and registers the CLIENT config through Forge's API.
 
 ## R5-35 stubs (T8 edits outside OWNS, contract signatures only, each marked `// CONTRACT R5-35 (T8 stub; T12 or T13 keep this signature)`)
 - content/bigbook/BigBookCloningRecipe.java: added constructor (ResourceLocation, CraftingBookCategory)
@@ -17,6 +18,6 @@ h. FYI: ModLoader.postEvent in the mod constructor is unproven in game (T18).
 
 ## T17 contracts (ruling R5-38; the controls for R5-36 and R5-37 live in GameTests)
 - Loot table conditions (init/LootTableConditions.java): a loot table whose `forge:conditions` fail (for example `forge:false`) loads as the empty table; one whose conditions hold (`forge:true`) loads normally; a table without conditions is unchanged. Also run after a `/reload`: the later reload's result, not an earlier one, decides each table.
-- Loot table conditions, fail-open paths (R5-42, no unit control is possible in T8's owned paths): a table with `forge:conditions` = [`forge:no_such_condition`] loads unchanged and logs one ERROR naming it; with a test listener ordered BEFORE Bibliocraft's that sleeps 31 s in reload() the reload logs ONE ERROR after about 30 s and every table loads unchecked without a further wait (a listener that throws instead aborts the reload: nothing loads).
+- Loot table conditions, fail-open paths (R5-42, no unit control is possible in T8's owned paths): a table with `forge:conditions` = [`forge:no_such_condition`] loads unchanged and logs one ERROR naming it; with a test listener ordered BEFORE Bibliocraft's that sleeps 31 s in reload() (a listener that throws instead aborts the reload; T17 asserts only that no table loads) the reload logs ONE ERROR after about 30 s and every table loads unchecked without a further wait (a listener that throws instead aborts the reload: nothing loads).
 - Sword pedestal tooltips (R6-2, replaces R5-43's rewrite): with advanced tooltips a creative-tab pedestal (not green) reads `#FFRRGGBB`, a pedestal dyed in a crafting grid with vanilla dyes reads `#RRGGBB`, an undyed one reads `#FF5E7C16`.
 - Sword pedestal text: `SwordPedestalItem.colorText(SwordPedestalItem.DEFAULT_RGB)` equals `#FF5E7C16`.

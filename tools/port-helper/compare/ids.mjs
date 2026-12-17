@@ -124,18 +124,17 @@ function diff(label, a, b, lines, port) {
   for (const x of b) if (!a.has(x)) lines.push(`${label} UNEXPECTED ${x}`);
 }
 
-// The usual ways to register something in this project: a register call that names an id literal, a BCRegistries holder call, an item helper, a holder constructor, a DeferredRegister of its own.
+// Any way to register something in this project or in Forge: a call whose name starts with register (any receiver, any argument: a literal id, a constant, a ResourceLocation),
+// a RegisterEvent, a DeferredRegister or DeferredHolder, Registry.register*, and the BCItems helpers that register an item.
 const REGISTRATION = [
-  /\.\s*register\w*\s*\(\s*"/g,
-  /\bBCRegistries\s*\.\s*[A-Z][A-Z0-9_]*\s*\.\s*register\w*\s*\(/g,
-  /\bDeferredRegister\s*\.\s*create\w*\s*\(/g,
+  /\.\s*register(?!PayloadHandlers\b)\w*\s*\(/g, // registerPayloadHandlers is the port's own helper for the payload set, which the payloads check compares id by id and direction by direction
+  /\bRegisterEvent\b/g,
+  /\bDeferredRegister\b/g,
   /\bnew\s+\w*DeferredHolder\s*</g,
   /\bBCItems\s*\.\s*(?:item|simpleBlockItem)\s*\(/g,
-  /\bRegistry\s*\.\s*register\s*\(/g,
 ];
 export function registrationCount(text) {
   const masked = maskJava(stripComments(text));
-  // the id literal is blanked by maskJava, so the first pattern keeps the quotes: a blanked literal still has its quote marks
   return REGISTRATION.reduce((n, re) => n + [...masked.matchAll(re)].length, 0);
 }
 
@@ -227,12 +226,16 @@ export function derivedAndAbsentCases() {
   const formA = planted('static final Object X = BCItems.item("planted", Item::new);');
   const formB = planted('static final Object X = new ColoredDeferredHolder<>(BCRegistries.ITEMS, "planted", c -> null);');
   const formD = planted('static final Object R = DeferredRegister.create(ForgeRegistries.ITEMS, "x"); static void f() { R.register("planted", () -> null); }');
+  const formE = planted('static void f(RegisterEvent e) { e.register(ForgeRegistries.Keys.ITEMS, h -> h.register(new ResourceLocation("bibliocraft", "planted"), null)); }');
+  const formF = planted('static void f() { ForgeRegistries.ITEMS.register(new ResourceLocation("bibliocraft", "planted"), null); }');
+  const formG = planted('static void f() { ITEMS.register(NAME, () -> null); }');
+  const formH = planted('static void f() { Registry.registerForHolder(BuiltInRegistries.ITEM, loc, null); }');
   const twin = `${BASE}BCEventHandler.java`;
   const twinUp = view({ [twin]: 'class BCEventHandler { void f() { } }' });
   const formC = check(twinUp, view({ [twin]: 'class BCEventHandler { void f() { BCRegistries.ITEMS.register("planted", () -> null); } }' }), [twin], { registry: true });
   const twinSame = check(twinUp, view({ [twin]: 'class BCEventHandler { void f() { } }' }), [twin], { registry: true });
   accepted.length = 0;
-  return [['a registration in a port-only owned file', poClean.length === 0 && poBad.length > 0], ['an item helper in a port-only owned file', formA.length > 0], ['a holder constructor in a port-only owned file', formB.length > 0], ['a register call in a twin file outside init', formC.length > 0 && twinSame.length === 0], ['a DeferredRegister of its own in a port-only owned file', formD.length > 0], ['an absent mark on a tag constant', tagAbsent.length > 0], ['a BCRegistries-based derived id', resolves], ['an absent registry without a mark', none.l.length > 0], ['an absent registry with an AD mark', marked.l.length === 0 && marked.a.length === 1]];
+  return [['a registration in a port-only owned file', poClean.length === 0 && poBad.length > 0], ['an item helper in a port-only owned file', formA.length > 0], ['a holder constructor in a port-only owned file', formB.length > 0], ['a register call in a twin file outside init', formC.length > 0 && twinSame.length === 0], ['a DeferredRegister of its own in a port-only owned file', formD.length > 0], ['a RegisterEvent handler in a port-only owned file', formE.length > 0], ['a ForgeRegistries register call in a port-only owned file', formF.length > 0], ['a register call on a constant with a non-literal id in a port-only owned file', formG.length > 0], ['a registerForHolder call in a port-only owned file', formH.length > 0], ['an absent mark on a tag constant', tagAbsent.length > 0], ['a BCRegistries-based derived id', resolves], ['an absent registry without a mark', none.l.length > 0], ['an absent registry with an AD mark', marked.l.length === 0 && marked.a.length === 1]];
 }
 
 export function controlCase() {
